@@ -552,14 +552,6 @@ class SimpleProjectBase(AbstractProject, ABC):
                 continue
             yield dep_target
 
-    def is_exact_instance(self, class_type: "type[typing.Any]") -> bool:
-        if self.__class__ == class_type:
-            self.verbose_print(self, "is exact instance of", class_type)
-            return True
-        else:
-            self.verbose_print(self, "is not exact instance of", class_type)
-            return False
-
     def recursive_dependencies(self, config: CheriConfig) -> "list[Target]":
         """
         Returns the list of recursive dependencies. If filtered is False this returns all dependencies, if True the
