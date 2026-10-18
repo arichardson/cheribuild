@@ -95,7 +95,7 @@ class BuildSamba(Project):
         self.configure_args.append("--without-json")
 
         if OSInfo.IS_MAC:
-            self.configure_args.extend(["--with-system-mitkrb5", self.get_homebrew_prefix("krb5")])
+            self.configure_args.extend(["--with-system-mitkrb5", str(self.get_homebrew_prefix("krb5"))])
 
     def configure(self, **kwargs):
         # XXX: Can't call contains_commit inside setup() since we might not have cloned the repo yet.

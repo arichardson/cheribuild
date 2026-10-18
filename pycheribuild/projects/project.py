@@ -929,7 +929,7 @@ class Project(SimpleProject):
             self._initial_build_dir = self.source_dir
 
         # non-assignable variables:
-        self.configure_args: list[str | Path] = []
+        self.configure_args: list[str] = []
         self.configure_environment: dict[str, str] = {}
         self.make_args = MakeOptions(self.make_kind, self)
         self._compiledb_tool: Optional[str] = None

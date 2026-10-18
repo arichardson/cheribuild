@@ -42,7 +42,7 @@ class BuildQtCreator(Project):
 
     def setup(self):
         super().setup()
-        self.configure_args.extend(["-r", self.source_dir / "qtcreator.pro"])
+        self.configure_args.extend(["-r", str(self.source_dir / "qtcreator.pro")])
         self.configure_environment["LLVM_INSTALL_DIR"] = str(self.config.cheri_sdk_dir)
         self.make_args.kind = MakeCommandKind.DefaultMake  # should also work with bsd make
         self.make_args.set(INSTALL_ROOT=str(self.install_dir))

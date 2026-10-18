@@ -271,14 +271,14 @@ class BuildQtWithConfigureScript(CrossCompileProject):
                 # Use my (rejected) patch to add additional data directories for macos
                 # (https://codereview.qt-project.org/c/qt/qtbase/+/238640), so that we can find shared data and run
                 # KDE unit tests/applications correctly
-                self.configure_args.extend(["-additional-datadir", self.install_dir / "share"])
+                self.configure_args.extend(["-additional-datadir", str(self.install_dir / "share")])
                 # Ideally we would check the KCoreAddons install dir here, but that creates a cyclic dependency.
                 # Instead, we use BuildSharedMimeInfo since we know that it installs to the KDE_PREFIX.
                 smi_instance = BuildSharedMimeInfo.get_instance(self)
                 kde_install_dir = smi_instance.install_dir
                 assert smi_instance.get_default_install_dir_kind() == DefaultInstallDir.KDE_PREFIX
                 if kde_install_dir != self.install_dir:
-                    self.configure_args.extend(["-additional-datadir", kde_install_dir / "share"])
+                    self.configure_args.extend(["-additional-datadir", str(kde_install_dir / "share")])
                 # 5.15 hard-codes QMAKE_APPLE_DEVICE_ARCHS as x86_64
                 apple_arch = self.target_info.target_triple.split("-")[0]
                 self.configure_args.append("QMAKE_APPLE_DEVICE_ARCHS=" + apple_arch)
@@ -302,9 +302,9 @@ class BuildQtWithConfigureScript(CrossCompileProject):
                     "-device-option",
                     "LINKER_FLAGS=" + self.commandline_to_str(linker_flags),
                     "-sysroot",
-                    self.cross_sysroot_path,
+                    str(self.cross_sysroot_path),
                     "-prefix",
-                    self.install_prefix,
+                    str(self.install_prefix),
                     # The prefix for host tools such as qmake
                     "-hostprefix",
                     str(self.qt_host_tools_path),
