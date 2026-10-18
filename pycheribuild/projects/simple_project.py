@@ -449,7 +449,6 @@ class SimpleProjectBase(AbstractProject, ABC):
     # For example, when running "cheribuild.py morello-firmware --clean" we don't want to also do a clean build of LLVM.
     skip_toolchain_dependencies: bool = False
     _cached_full_deps: "Optional[list[Target]]" = None
-    _cached_filtered_deps: "Optional[list[Target]]" = None
     is_alias: bool = False
     is_sdk_target: bool = False  # for --skip-sdk
     # Set to true to omit the extra -<os> suffix in target names (otherwise we would end up with targets such as
@@ -621,19 +620,14 @@ class SimpleProjectBase(AbstractProject, ABC):
         Returns the list of recursive dependencies. If filtered is False this returns all dependencies, if True the
         result is filtered based on various parameters such as config.include_dependencies.
         """
-        # look only in __dict__ to avoid parent class lookup
-        result = typing.cast(Optional[list[Target]], cls.__dict__.get("_cached_filtered_deps", None))
-        if result is None:
-            with_toolchain_deps = config.include_toolchain_dependencies and not cls.skip_toolchain_dependencies
-            with_sdk_deps = not config.skip_sdk
-            result = cls._recursive_dependencies_impl(
-                config,
-                include_dependencies=config.include_dependencies or cls.dependencies_must_be_built,
-                include_toolchain_dependencies=with_toolchain_deps,
-                include_sdk_dependencies=with_sdk_deps,
-            )
-            cls._cached_filtered_deps = result
-        return result
+        with_toolchain_deps = config.include_toolchain_dependencies and not cls.skip_toolchain_dependencies
+        with_sdk_deps = not config.skip_sdk
+        return cls._recursive_dependencies_impl(
+            config,
+            include_dependencies=config.include_dependencies or cls.dependencies_must_be_built,
+            include_toolchain_dependencies=with_toolchain_deps,
+            include_sdk_dependencies=with_sdk_deps,
+        )
 
     @classmethod
     def _recursive_dependencies_impl(
@@ -655,7 +649,6 @@ class SimpleProjectBase(AbstractProject, ABC):
                 fatal_error("Cyclic dependency found:", " -> ".join(map(lambda c: c.target, cycle)), pretend=False)
         else:
             new_dependency_chain = [cls]
-        # look only in __dict__ to avoid parent class lookup
         cache_lookup_args = (include_dependencies, include_toolchain_dependencies, include_sdk_dependencies)
         # noinspection PyProtectedMember
         cached_result = config._cached_deps.get(cls.target, dict()).get(cache_lookup_args, None)
@@ -1745,7 +1738,6 @@ class SimpleProjectBase(AbstractProject, ABC):
     def targets_reset(cls) -> None:
         # For unit tests to get a fresh instance
         cls._cached_full_deps = None
-        cls._cached_filtered_deps = None
 
 
 # noinspection PyProtectedMember

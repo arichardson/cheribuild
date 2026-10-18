@@ -60,7 +60,6 @@ def _sort_targets(
             continue
     for t in target_manager.targets(global_config):
         assert t.project_class._cached_full_deps is None
-        assert t.project_class._cached_filtered_deps is None
     result = list(t.name for t in target_manager.get_all_targets(real_targets, global_config))
     # print("result = ", result)
     return result
