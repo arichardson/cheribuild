@@ -91,6 +91,7 @@ invalid-inheritance = false
 read-only = false
 redundant-condition = true
 redundant-cast = false
+incompatible-comparison = true
 
 [tool.ty.src]
 exclude = ["3rdparty"]

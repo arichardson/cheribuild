@@ -52,27 +52,27 @@ class MtreePath(PurePosixPath):
         return pathstr
 
     @staticmethod
-    def escape(s):
+    def escape(s: str) -> str:
         # mtree uses strsvis(3) (in the default flavour, in VIS_OCTAL format)
         # to encode path names containing non-printable characters.
         # Escape a string according to the VIS_OCTAL rules, also escaping non-printable and glob characters.
         # Note that multibyte support in strsvis depends on LC_CTYPE.  For now, assume everything is UTF-8.
         s_dest = ""
-        for i in range(0, len(s)):
+        for char in s:
             # split string into Unicode code points
-            c = ord(s[i])
+            c = ord(char)
 
             # if a non-ASCII or glob character, convert to 3 digit octal without the 0o prefix
-            if c < 33 or c > 126 or c == "[" or c == "]" or c == "?" or c == "*":
+            if c < 33 or c > 126 or char in ("[", "]", "?", "*"):
                 # turn the character into a UTF-8 string of bytes (len(>1) if Unicode)
-                c_utf8 = chr(c).encode("utf-8")
+                c_utf8 = char.encode("utf-8")
                 # format each byte as an octal string \123
                 for b in c_utf8:
                     b_octal = format(b, "03o")
                     s_dest += "\\" + b_octal
             else:
                 # append an ASCII character
-                s_dest += s[i]
+                s_dest += char
 
         return s_dest
 

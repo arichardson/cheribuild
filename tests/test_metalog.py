@@ -287,6 +287,8 @@ def test_path_escape_brackets():
     result = MtreePath.escape(input_path)
     expected = "/usr/local/riscv64-purecap/share/vim/vim92/lang/menu_chinese(gb)_gb.936.vim"
     assert expected == result
+    assert MtreePath.escape("/bin/[") == "/bin/\\133"
+    assert MtreePath.escape("/foo/[bar]?*.txt") == "/foo/\\133bar\\135\\077\\052.txt"
 
 
 def test_path_escape_spaces():

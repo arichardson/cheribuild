@@ -1077,8 +1077,8 @@ class MercurialRepository(SourceRepository):
                 print_verbose_only=True,
                 project=current_project,
             )
-            current_branch = branch.stdout.decode("utf-8")
-            if current_branch != self.force_branch:
+            current_branch = branch.stdout.strip().decode("utf-8")
+            if current_branch and current_branch != self.default_branch:
                 current_project.warning(
                     "You are trying to build the",
                     current_branch,
