@@ -468,9 +468,6 @@ def _qtbase_x11_deps(suffix, for_qtwebkit=False):
 
 
 def _avoid_native_qtbase_x11_deps():
-    BuildQtBase.use_x11 = True
-    BuildQtBase.use_opengl = False
-    BuildQtBase.minimal = False
     # Avoid native X11 dependencies:
     qtbase_native = target_manager.get_target_raw("qtbase-native").project_class
     assert issubclass(qtbase_native, BuildQtBase)
