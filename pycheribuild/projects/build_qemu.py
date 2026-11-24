@@ -125,8 +125,7 @@ class BuildQEMUBase(AutotoolsProject):
             if xtarget is None:
                 xtarget = caller.crosscompile_target
         else:
-            if xtarget is None:
-                xtarget = cls.get_crosscompile_target()
+            assert xtarget is not None, "Need either caller or xtarget argument!"
             assert config is not None, "Need either caller or config argument!"
         return cls.qemu_binary_for_target(xtarget, config)
 

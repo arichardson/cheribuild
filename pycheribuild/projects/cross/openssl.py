@@ -61,5 +61,5 @@ class BuildOpenSSL(CrossCompileProject):
         self.configure_args.append("--prefix=" + str(self._install_prefix))
         self.make_args.set(DESTDIR=str(self.destdir))
 
-        if not self._xtarget.is_native():
+        if not self.crosscompile_target.is_native():
             self.configure_args.append("--openssldir=" + str(self._install_prefix))

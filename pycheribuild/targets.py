@@ -152,7 +152,7 @@ class Target:
         # instantiate the project and run it
         starttime = time.time()
         with add_error_context(coloured(AnsiColour.yellow, "(in target ", self.name, ")", sep="")):
-            project = self.get_or_create_project(self.project_class.get_crosscompile_target(), config, None)
+            project = self.get_or_create_project(self.xtarget, config, None)
             new_env = {"PATH": project.config.dollar_path_with_other_tools}
             if project.config.clang_colour_diags:
                 new_env["CLANG_FORCE_COLOR_DIAGNOSTICS"] = "always"

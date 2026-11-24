@@ -719,10 +719,9 @@ class SimpleProjectBase(AbstractProject, ABC):
             if config is None:
                 config = caller.config
             if cross_target is None:
-                cross_target = caller.get_crosscompile_target()
+                cross_target = caller.crosscompile_target
         else:
-            if cross_target is None:
-                cross_target = cls.get_crosscompile_target()
+            assert cross_target is not None, "Need either caller or cross_target argument!"
             assert config is not None, "Need either caller or config argument!"
         return cls.get_instance_for_cross_target(cross_target, config, caller=caller)
 
@@ -758,7 +757,7 @@ class SimpleProjectBase(AbstractProject, ABC):
         )
         result = target.get_or_create_project(cross_target, config, caller=caller)
         assert isinstance(result, SimpleProject)
-        found_target = result.get_crosscompile_target()
+        found_target = result.crosscompile_target
         # XXX: FIXME: add cross target to every call
         assert found_target is cross_target, (
             f"Didn't find right instance of {target_name}: {found_target} vs {cross_target}, caller was {caller!r}"
@@ -871,7 +870,7 @@ class SimpleProjectBase(AbstractProject, ABC):
         """
         config = self.config
         if target is None:
-            target = self.get_crosscompile_target()
+            target = self.crosscompile_target
         result = ""
         if self.build_dir_suffix:
             result += self.build_dir_suffix
@@ -905,12 +904,10 @@ class SimpleProjectBase(AbstractProject, ABC):
 
     @property
     def display_name(self) -> str:
-        if self._xtarget is None:
-            return self.target + " (target alias)"
         return (
             self.target
             + " ("
-            + self._xtarget.build_suffix(self.config, include_os=self.include_os_in_target_suffix)
+            + self.crosscompile_target.build_suffix(self.config, include_os=self.include_os_in_target_suffix)
             + ")"
         )
 
@@ -1146,9 +1143,9 @@ class SimpleProjectBase(AbstractProject, ABC):
                     setattr(cls, k, v.register_config_option(cls))
 
     def __init__(self, config: CheriConfig, *, crosscompile_target: CrossCompileTarget) -> None:
-        assert self._xtarget is not None, "Placeholder class should not be instantiated: " + repr(self)
-        self.target_info = self._xtarget.create_target_info(self)
+        assert crosscompile_target is not None, "Placeholder class should not be instantiated: " + repr(self)
         super().__init__(config, crosscompile_target=crosscompile_target)
+        self.target_info = crosscompile_target.create_target_info(self)
         self._system_deps_checked = False
         self._last_stdout_line_can_be_overwritten = False
         assert not hasattr(self, "gitBranch"), "gitBranch must not be used: " + self.__class__.__name__

@@ -37,7 +37,7 @@ class BuildCurl(CrossCompileAutotoolsProject):
         self.configure_args.append("--with-openssl")
         self.configure_args.append("--without-libpsl")
         # Configure script disables auto-detection when cross-compiling
-        if not self._xtarget.is_native():
+        if not self.crosscompile_target.is_native():
             self.configure_args.append("--with-ca-path=/etc/ssl/certs")
 
     def configure(self, **kwargs):

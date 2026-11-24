@@ -64,9 +64,9 @@ class BuildCheriOSTestBmake(CrossCompileMakefileProject):
         self.destdir = self.destdir / "opt" / "cheri-os-test"
         self.makedirs(self.destdir / "lib")
 
-        if self.get_crosscompile_target().is_aarch64(include_purecap=True):
+        if self.crosscompile_target.is_aarch64(include_purecap=True):
             self.make_args.set_env(MACHINE_ARCH="aarch64c")
-        elif self.get_crosscompile_target().is_riscv(include_purecap=True):
+        elif self.crosscompile_target.is_riscv(include_purecap=True):
             self.make_args.set_env(
                 # The CheriBSD bmake makefiles are not RVY aware and so we need
                 # to manually set MACHINE_ABI and the RISC-V arch string.

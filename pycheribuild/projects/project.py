@@ -1646,8 +1646,7 @@ add_custom_target(cheribuild-full VERBATIM USES_TERMINAL COMMAND {command} {targ
 
         install_dir_kind = self.get_default_install_dir_kind()
         if install_dir_kind != DefaultInstallDir.DO_NOT_INSTALL and self._check_install_dir_conflict:
-            assert self._xtarget is not None
-            xtarget: CrossCompileTarget = self._xtarget
+            xtarget: CrossCompileTarget = self.crosscompile_target
             # If the conflicting target is also in supported_architectures, check for conficts:
             if (
                 xtarget.check_conflict_with is not None
