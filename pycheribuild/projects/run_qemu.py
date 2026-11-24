@@ -50,7 +50,17 @@ from .disk_image import (
     BuildMinimalCheriBSDDiskImage,
 )
 from .project import CheriConfig, ComputedDefaultValue, CPUArchitecture, Project
-from .simple_project import BoolConfigOption, SimpleProject, TargetAliasWithDependencies
+from .simple_project import (
+    BoolConfigOption,
+    EnumConfigOption,
+    ListConfigOption,
+    OptionalEnumConfigOption,
+    OptionalIntConfigOption,
+    OptionalPathConfigOption,
+    OptionalStringConfigOption,
+    SimpleProject,
+    TargetAliasWithDependencies,
+)
 from ..config.compilation_targets import CompilationTargets, LaunchFreeBSDInterface
 from ..config.target_info import CrossCompileTarget
 from ..qemu_utils import QemuOptions, qemu_supports_9pfs
@@ -128,103 +138,87 @@ class ChosenQEMU:
 class LaunchQEMUBase(SimpleProject):
     do_not_add_to_targets = True
     forward_ssh_port = True
-    ssh_forwarding_port: Optional[int] = None
-    custom_qemu_smb_mount = None
     _needs_sysroot = False
     # Add a virtio RNG to speed up random number generation
     _add_virtio_rng = True
     _enable_smbfs_support = True
     _cached_chosen_qemu: Optional[ChosenQEMU] = None
-    use_qemu: QEMUType
-    custom_qemu_path: Optional[Path]
     kernel_project: Optional[Project] = None
     disk_image_project: Optional[Project] = None
     _uses_disk_image = True
+
+    @classmethod
+    def default_ssh_port(cls) -> Optional[int]:
+        return None
 
     use_uboot = BoolConfigOption(
         "use-u-boot", default=False, help="Boot using U-Boot for UEFI if supported (only RISC-V)"
     )
     cvtrace = BoolConfigOption("cvtrace", help="Use binary trace output instead of textual")
-
-    @classmethod
-    def setup_config_options(cls, default_ssh_port: "Optional[int]" = None, **kwargs):
-        super().setup_config_options(**kwargs)
-        cls.use_qemu = cls.add_config_option(
-            "use-qemu",
-            kind=QEMUType,
-            default=QEMUType.DEFAULT,
-            enum_choice_strings=[t.value for t in QEMUType],
-            help="The QEMU type to run with. When set to 'custom', the 'custom-qemu-path' option must also be set.",
-        )
-        cls.custom_qemu_path = cls.add_optional_path_option("custom-qemu-path", help="Path to the custom QEMU binary")
-        cls.extra_qemu_options = cls.add_list_option(
-            "extra-options", metavar="QEMU_OPTIONS", help="Additional command line flags to pass to qemu-system"
-        )
-        cls.logfile = cls.add_optional_path_option(
-            "logfile", metavar="LOGFILE", help="The logfile that QEMU should use."
-        )
-        cls.log_directory = cls.add_optional_path_option(
-            "log-directory",
-            metavar="DIR",
-            help="If set QEMU will log to a timestamped file in this directory. "
-            "Will be ignored if the 'logfile' option is set",
-        )
-        cls.use_telnet = cls.add_optional_config_option(
-            "monitor-over-telnet",
-            kind=int,
-            metavar="PORT",
-            show_help=False,
-            help="If set, the QEMU monitor will be reachable by connecting to "
-            "localhost at $PORT via telnet instead of using CTRL+A,C",
-        )
-
-        cls.custom_qemu_smb_mount = cls.add_optional_path_option(
-            "smb-host-directory",
-            metavar="DIR",
-            help="If set QEMU will provide this directory over smb with the name //10.0.2.4/qemu for use with "
-            "mount_smbfs",
-        )
-        # TODO: -s will no longer work, not sure anyone uses it though
-        if cls.forward_ssh_port:
-            default_ssh_port_computed = ComputedDefaultValue(
-                function=lambda p, _: default_ssh_port,
-                as_string=str(default_ssh_port),
-                as_readme_string="<UID-dependent>",
-            )
-            cls.ssh_forwarding_port: int = cls.add_config_option(
-                "ssh-forwarding-port",
-                kind=int,
-                default=default_ssh_port_computed,
-                metavar="PORT",
-                show_help=True,
-                help="The port on localhost to forward to the QEMU ssh "
-                "port. You can then use `ssh root@localhost -p $PORT` "
-                "to connect to the VM",
-            )  # ty:ignore[invalid-assignment]
-        cls.ephemeral = False
-        if cls._uses_disk_image:
-            cls.ephemeral = cls.add_bool_option(
-                "ephemeral",
-                show_help=True,
-                help="Run qemu in 'snapshot' mode, changes to the disk image are non-persistent",
-            )
-
-        # TODO: add a shortcut for vnc?
-        cls.extra_tcp_forwarding = cls.add_list_option(
-            "extra-tcp-forwarding",
-            help="Additional TCP bridge ports beyond ssh/22; list of [hostip:]port=[guestip:]port",
-        )
-
-        cls.bios = cls.add_optional_path_option(
-            "bios", metavar="BIOS", help="If set, force QEMU to use the given bios binary"
-        )
-
-        cls.use_opensbi_payload = cls.add_bool_option(
-            "use-opensbi-fw-payload",
-            default=False,
-            show_help=True,
-            help="Force QEMU to use OpenSBI's fw_payload variant instead of fw_jump. This is only for RISC-V.",
-        )
+    use_qemu = EnumConfigOption(
+        "use-qemu",
+        kind=QEMUType,
+        default=QEMUType.DEFAULT,
+        enum_choice_strings=[t.value for t in QEMUType],
+        help="The QEMU type to run with. When set to 'custom', the 'custom-qemu-path' option must also be set.",
+    )
+    custom_qemu_path = OptionalPathConfigOption("custom-qemu-path", help="Path to the custom QEMU binary")
+    extra_qemu_options = ListConfigOption(
+        "extra-options", metavar="QEMU_OPTIONS", help="Additional command line flags to pass to qemu-system"
+    )
+    logfile = OptionalPathConfigOption("logfile", metavar="LOGFILE", help="The logfile that QEMU should use.")
+    log_directory = OptionalPathConfigOption(
+        "log-directory",
+        metavar="DIR",
+        help="If set QEMU will log to a timestamped file in this directory. "
+        "Will be ignored if the 'logfile' option is set",
+    )
+    use_telnet = OptionalIntConfigOption(
+        "monitor-over-telnet",
+        metavar="PORT",
+        show_help=False,
+        help="If set, the QEMU monitor will be reachable by connecting to "
+        "localhost at $PORT via telnet instead of using CTRL+A,C",
+    )
+    custom_qemu_smb_mount = OptionalPathConfigOption(
+        "smb-host-directory",
+        metavar="DIR",
+        help="If set QEMU will provide this directory over smb with the name //10.0.2.4/qemu for use with mount_smbfs",
+    )
+    # TODO: -s will no longer work, not sure anyone uses it though
+    ssh_forwarding_port = OptionalIntConfigOption(
+        "ssh-forwarding-port",
+        default=ComputedDefaultValue(
+            function=lambda conf, proj: proj.default_ssh_port(),
+            as_string=lambda cls: str(cls.default_ssh_port()),
+            as_readme_string="<UID-dependent>",
+        ),
+        extra_condition=lambda cls: cls.forward_ssh_port,
+        disabled_default=None,
+        metavar="PORT",
+        show_help=True,
+        help="The port on localhost to forward to the QEMU ssh "
+        "port. You can then use `ssh root@localhost -p $PORT` "
+        "to connect to the VM",
+    )
+    ephemeral = BoolConfigOption(
+        "ephemeral",
+        show_help=True,
+        extra_condition=lambda cls: cls._uses_disk_image,
+        help="Run qemu in 'snapshot' mode, changes to the disk image are non-persistent",
+    )
+    # TODO: add a shortcut for vnc?
+    extra_tcp_forwarding = ListConfigOption(
+        "extra-tcp-forwarding",
+        help="Additional TCP bridge ports beyond ssh/22; list of [hostip:]port=[guestip:]port",
+    )
+    bios = OptionalPathConfigOption("bios", metavar="BIOS", help="If set, force QEMU to use the given bios binary")
+    use_opensbi_payload = BoolConfigOption(
+        "use-opensbi-fw-payload",
+        default=False,
+        show_help=True,
+        help="Force QEMU to use OpenSBI's fw_payload variant instead of fw_jump. This is only for RISC-V.",
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -757,25 +751,19 @@ class AbstractLaunchFreeBSD(LaunchQEMUBase, LaunchFreeBSDInterface):
     kernel_project: Optional[BuildFreeBSD]
     disk_image_project: Optional[BuildDiskImageBase]
 
-    kernel_config: Optional[str]
-
-    @classmethod
-    def setup_config_options(cls, **kwargs):
-        super().setup_config_options(**kwargs)
-        cls.kernel_config = cls.add_optional_config_option(
-            "alternative-kernel",
-            kind=str,
-            show_help=True,
-            help="Select the kernel to run by specifying the kernel build configuration name."
-            "The list of available kernel configurations is given by --list-kernels",
-        )
-        cls.kernel_abi = cls.add_optional_config_option(
-            "kernel-abi",
-            show_help=True,
-            kind=KernelABI,
-            enum_choices=[KernelABI.HYBRID, KernelABI.PURECAP, KernelABI.PURECAP_BENCHMARK],
-            help="Select extra kernel variant with the given ABI to run.",
-        )
+    kernel_config = OptionalStringConfigOption(
+        "alternative-kernel",
+        show_help=True,
+        help="Select the kernel to run by specifying the kernel build configuration name."
+        "The list of available kernel configurations is given by --list-kernels",
+    )
+    kernel_abi = OptionalEnumConfigOption(
+        "kernel-abi",
+        show_help=True,
+        kind=KernelABI,
+        enum_choices=[KernelABI.HYBRID, KernelABI.PURECAP, KernelABI.PURECAP_BENCHMARK],
+        help="Select extra kernel variant with the given ABI to run.",
+    )
 
     def __init__(
         self,
@@ -915,13 +903,11 @@ class LaunchCheriBSD(_RunMultiArchFreeBSDImage):
     kyua_test_files = tuple()  # don't run kyua tests by default for CheriBSD
 
     @classmethod
-    def setup_config_options(cls, default_ssh_port: "Optional[int]" = None, **kwargs):
-        if default_ssh_port is None:
-            add_to_port = cls.get_cross_target_index()
-            if add_to_port != 0:  # 1 is used by run-purecap
-                add_to_port += 1
-            default_ssh_port = get_default_ssh_forwarding_port(add_to_port)
-        super().setup_config_options(default_ssh_port=default_ssh_port, **kwargs)
+    def default_ssh_port(cls) -> int:
+        add_to_port = cls.get_cross_target_index()
+        if add_to_port != 0:  # 1 is used by run-purecap
+            add_to_port += 1
+        return get_default_ssh_forwarding_port(add_to_port)
 
     @classmethod
     def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
@@ -970,9 +956,8 @@ class LaunchFreeBSD(_RunMultiArchFreeBSDImage):
     _disk_image_class = BuildFreeBSDImage
 
     @classmethod
-    def setup_config_options(cls, **kwargs):
-        add_to_port = cls.get_cross_target_index()
-        super().setup_config_options(default_ssh_port=get_default_ssh_forwarding_port(10 + add_to_port), **kwargs)
+    def default_ssh_port(cls) -> int:
+        return get_default_ssh_forwarding_port(10 + cls.get_cross_target_index())
 
 
 class LaunchFreeBSDWithDefaultOptions(_RunMultiArchFreeBSDImage):
@@ -981,9 +966,8 @@ class LaunchFreeBSDWithDefaultOptions(_RunMultiArchFreeBSDImage):
     _disk_image_class = BuildFreeBSDWithDefaultOptionsDiskImage
 
     @classmethod
-    def setup_config_options(cls, **kwargs):
-        add_to_port = cls.get_cross_target_index()
-        super().setup_config_options(default_ssh_port=get_default_ssh_forwarding_port(20 + add_to_port), **kwargs)
+    def default_ssh_port(cls) -> int:
+        return get_default_ssh_forwarding_port(20 + cls.get_cross_target_index())
 
 
 class LaunchMinimalCheriBSD(LaunchCheriBSD):
@@ -991,11 +975,8 @@ class LaunchMinimalCheriBSD(LaunchCheriBSD):
     _disk_image_class = BuildMinimalCheriBSDDiskImage
 
     @classmethod
-    def setup_config_options(cls, default_ssh_port: "Optional[int]" = None, **kwargs):
-        if default_ssh_port is None:
-            add_to_port = cls.get_cross_target_index()
-            default_ssh_port = get_default_ssh_forwarding_port(30 + add_to_port)
-        super().setup_config_options(default_ssh_port=default_ssh_port, **kwargs)
+    def default_ssh_port(cls) -> int:
+        return get_default_ssh_forwarding_port(30 + cls.get_cross_target_index())
 
     @property
     def _extra_test_args(self) -> "list[str]":
@@ -1009,11 +990,8 @@ class LaunchCheriBsdMfsRoot(LaunchMinimalCheriBSD):
     _uses_disk_image = False
 
     @classmethod
-    def setup_config_options(cls, default_ssh_port: "Optional[int]" = None, **kwargs):
-        if default_ssh_port is None:
-            add_to_port = cls.get_cross_target_index()
-            default_ssh_port = get_default_ssh_forwarding_port(40 + add_to_port)
-        super().setup_config_options(default_ssh_port=default_ssh_port, **kwargs)
+    def default_ssh_port(cls) -> int:
+        return get_default_ssh_forwarding_port(40 + cls.get_cross_target_index())
 
     # XXX: Existing code isn't ready to run these but we want to support building them
     @classmethod

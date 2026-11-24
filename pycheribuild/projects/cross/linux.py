@@ -31,7 +31,6 @@
 import os
 from abc import ABC
 from pathlib import Path
-from typing import Optional
 
 from .crosscompileproject import CrossCompileAutotoolsProject
 from ..project import (
@@ -414,11 +413,8 @@ class LaunchCheriAllianceLinuxDebian(LaunchQEMUBase):
         return -1  # return -1 for NONE
 
     @classmethod
-    def setup_config_options(cls, default_ssh_port: "Optional[int]" = None, **kwargs):
-        if default_ssh_port is None:
-            add_to_port = cls.get_cross_target_index()
-            default_ssh_port = get_default_ssh_forwarding_port(add_to_port)
-        super().setup_config_options(default_ssh_port=default_ssh_port, **kwargs)
+    def default_ssh_port(cls) -> int:
+        return get_default_ssh_forwarding_port(cls.get_cross_target_index())
 
     def download_debian_disk_image(self) -> Path:
         image_date = "20260601"
@@ -474,11 +470,9 @@ class LaunchCheriAllianceLinuxMorelloDebian(LaunchCheriAllianceLinuxDebian):
     _supported_architectures = (CompilationTargets.CHERI_LINUX_MORELLO_PURECAP,)
 
     @classmethod
-    def setup_config_options(cls, default_ssh_port: "Optional[int]" = None, **kwargs):
-        if default_ssh_port is None:
-            # Add 4 to avoid conflicting ssh port indices with parent class/targets
-            default_ssh_port = get_default_ssh_forwarding_port(4)
-        super().setup_config_options(default_ssh_port=default_ssh_port, **kwargs)
+    def default_ssh_port(cls) -> int:
+        # Add 4 to avoid conflicting ssh port indices with parent class/targets
+        return get_default_ssh_forwarding_port(4)
 
     def download_debian_disk_image(self) -> Path:
         image_name = "morello-soc.tar.xz"
