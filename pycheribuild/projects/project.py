@@ -496,26 +496,8 @@ class Project(SimpleProject):
         )
 
     default_use_asan: bool = False
-
-    @classmethod
-    def can_build_with_asan(cls) -> bool:
-        assert cls._xtarget is not None
-        return not cls._xtarget.is_cheri_purecap()
-
-    @classmethod
-    def can_build_with_msan(cls) -> bool:
-        # For now limit MSan to native builds
-        assert cls._xtarget is not None
-        return cls._xtarget.is_native()
-
-    @classmethod
-    def can_build_with_cfi(cls) -> bool:
-        assert cls._xtarget is not None
-        return not cls._xtarget.is_cheri_purecap()
-
-    @classmethod
-    def can_build_with_ccache(cls) -> bool:
-        return False
+    can_build_with_asan: Optional[bool] = None
+    can_build_with_ccache: bool = False
 
     @classmethod
     def _get_default_install_dir_kind(cls, xtarget: Optional[CrossCompileTarget]) -> DefaultInstallDir:
@@ -675,19 +657,24 @@ class Project(SimpleProject):
             as_string=lambda cls: str(cls.default_use_asan),
         ),
         disabled_default=False,
-        extra_condition=lambda cls: cls.can_build_with_asan(),
+        extra_condition=lambda cls: (
+            cls.can_build_with_asan
+            if cls.can_build_with_asan is not None
+            else not cls.get_crosscompile_target().is_cheri_purecap()
+        ),
         help="Build with AddressSanitizer enabled",
     )
     use_msan = BoolConfigOption(
         "use-msan",
         default=False,
-        extra_condition=lambda cls: cls.can_build_with_msan(),
+        # For now limit MSan to native builds
+        extra_condition=lambda cls: cls.get_crosscompile_target().is_native(),
         help="Build with MemorySanitizer enabled",
     )
     use_ccache = BoolConfigOption(
         "use-ccache",
         default=False,
-        extra_condition=lambda cls: cls.can_build_with_ccache(),
+        extra_condition=lambda cls: cls.can_build_with_ccache,
         help="Build with CCache",
     )
     auto_var_init = EnumConfigOption(
@@ -746,7 +733,7 @@ class Project(SimpleProject):
     use_cfi = BoolConfigOption(
         "use-cfi",
         default=False,
-        extra_condition=lambda cls: cls.can_build_with_cfi(),
+        extra_condition=lambda cls: not cls.get_crosscompile_target().is_cheri_purecap(),
         help="Build with LLVM CFI (requires LTO)",
     )
     _linkage = EnumConfigOption(
@@ -1066,7 +1053,7 @@ class Project(SimpleProject):
         if self.needs_native_build_for_crosscompile:
             result[self.get_install_dir(self, cross_target=BasicCompilationTargets.NATIVE)] = True
         for d in self.cached_full_dependencies():
-            if d.xtarget.is_native() and not d.project_class.is_toolchain_target():
+            if d.xtarget.is_native() and not d.project_class.is_toolchain_target:
                 result[d.get_or_create_project(d.xtarget, self.config, caller=self).install_dir] = True
         result[self.config.other_tools_dir] = True
         return list(result.keys())

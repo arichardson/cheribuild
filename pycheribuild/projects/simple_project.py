@@ -484,9 +484,7 @@ class SimpleProjectBase(AbstractProject, ABC):
     def supported_architectures(cls) -> "tuple[CrossCompileTarget, ...]":
         return cls._supported_architectures
 
-    @classmethod
-    def is_toolchain_target(cls) -> bool:
-        return False
+    is_toolchain_target: typing.ClassVar[bool] = False
 
     @property
     def _no_overwrite_allowed(self) -> "tuple[str]":
@@ -573,21 +571,6 @@ class SimpleProjectBase(AbstractProject, ABC):
                     fatal_when_pretending=True,
                 )
                 raise
-            # Handle --include-dependencies when --skip-sdk/--no-include-toolchain-dependencies is passed
-            if explicit_dependencies_only:
-                pass  # add all explicit direct dependencies
-            elif not include_sdk_dependencies and dep_target.project_class.is_sdk_target:
-                if config.verbose:
-                    status_update(
-                        "Not adding ", cls.target, "dependency", dep_target.name, "since it is an SDK target."
-                    )
-                continue
-            elif not include_toolchain_dependencies and dep_target.project_class.is_toolchain_target():
-                if config.verbose:
-                    status_update(
-                        "Not adding ", cls.target, "dependency", dep_target.name, "since it is a toolchain target."
-                    )
-                continue
             # Now find the actual crosscompile targets for target aliases:
             if isinstance(dep_target, MultiArchTargetAlias):
                 # Find the correct dependency (e.g. libcxx-native should depend on libcxxrt-native)
@@ -600,6 +583,25 @@ class SimpleProjectBase(AbstractProject, ABC):
             assert not isinstance(dep_target, MultiArchTargetAlias), (
                 "All targets should be fully resolved but got " + str(dep_target) + " in " + cls.__name__
             )
+            # Handle --include-dependencies when --skip-sdk/--no-include-toolchain-dependencies is passed
+            if explicit_dependencies_only:
+                pass  # add all explicit direct dependencies
+            elif not include_sdk_dependencies and dep_target.project_class.is_sdk_target:
+                if config.verbose:
+                    status_update(
+                        "Not adding ", cls.target, "dependency", dep_target.name, "since it is an SDK target."
+                    )
+                continue
+            elif (
+                not include_toolchain_dependencies
+                and dep_target.project_class.is_toolchain_target
+                and dep_target.xtarget.is_native()
+            ):
+                if config.verbose:
+                    status_update(
+                        "Not adding ", cls.target, "dependency", dep_target.name, "since it is a toolchain target."
+                    )
+                continue
             if dep_target.project_class is cls:
                 # assert False, "Found self as dependency:" + str(cls)
                 continue

@@ -73,9 +73,7 @@ class BuildGDBBase(CrossCompileAutotoolsProject):
             deps += ("gmp", "mpfr")
         return deps
 
-    @classmethod
-    def is_toolchain_target(cls):
-        return cls._xtarget is not None and cls._xtarget.is_native()
+    is_toolchain_target = True
 
     def linkage(self):
         if not self.compiling_for_host():

@@ -67,6 +67,7 @@ class BuildQEMUBase(AutotoolsProject):
     # meson (fixed in meson 0.64.0)
     lto_compiler_flags_need_linker_flags = True
     qemu_targets: "str"
+    can_build_with_asan = True
 
     use_smbd = OptionalBoolConfigOption(
         "use-smbd",
@@ -103,13 +104,7 @@ class BuildQEMUBase(AutotoolsProject):
         ),
     )
 
-    @classmethod
-    def is_toolchain_target(cls):
-        return True
-
-    @classmethod
-    def can_build_with_asan(cls) -> bool:
-        return True
+    is_toolchain_target = True
 
     @property
     def _build_type_basic_compiler_flags(self):

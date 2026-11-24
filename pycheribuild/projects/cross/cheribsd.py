@@ -609,9 +609,7 @@ class BuildFreeBSDBase(Project):
     def use_bootstrapped_toolchain(self) -> bool:
         return self.build_toolchain == CompilerType.BOOTSTRAPPED
 
-    @classmethod
-    def can_build_with_ccache(cls) -> bool:
-        return True
+    can_build_with_ccache = True
 
     @property
     def crossbuild(self) -> bool:

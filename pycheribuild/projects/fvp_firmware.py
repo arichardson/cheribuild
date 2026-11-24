@@ -54,9 +54,7 @@ def _morello_firmware_build_outputs_dir(config: CheriConfig, _: SimpleProject):
 class ArmNoneEabiToolchain(SimpleProject):
     target = "arm-none-eabi-toolchain"
 
-    @classmethod
-    def is_toolchain_target(cls):
-        return True
+    is_toolchain_target = True
 
     def process(self):
         url_prefix = "https://developer.arm.com/-/media/Files/downloads/gnu-rm/9-2020q2/"
@@ -247,9 +245,7 @@ class BuildMorelloACPICA(MakefileProject):
     needs_full_history = True
     native_install_dir = DefaultInstallDir.DO_NOT_INSTALL
 
-    @classmethod
-    def is_toolchain_target(cls):
-        return True
+    is_toolchain_target = True
 
     def setup(self):
         super().setup()

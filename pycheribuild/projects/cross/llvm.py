@@ -112,17 +112,9 @@ class BuildLLVMBase(CMakeProject):
             return base_target + "-native"
         return base_target + "-" + xtarget.generic_target_suffix
 
-    @classmethod
-    def is_toolchain_target(cls):
-        return True
-
-    @classmethod
-    def can_build_with_ccache(cls):
-        return True
-
-    @classmethod
-    def can_build_with_asan(cls) -> bool:
-        return True
+    is_toolchain_target = True
+    can_build_with_ccache = True
+    can_build_with_asan = True
 
     included_projects = ListConfigOption(
         "include-projects",

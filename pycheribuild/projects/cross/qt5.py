@@ -220,9 +220,7 @@ class BuildQtWithConfigureScript(CrossCompileProject):
                 deps.extend(["libglvnd", "libdrm"])
         return tuple(deps)
 
-    @classmethod
-    def can_build_with_ccache(cls):
-        return True
+    can_build_with_ccache = True
 
     def setup(self):
         super().setup()
