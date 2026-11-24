@@ -443,6 +443,8 @@ class SimpleProjectBase(AbstractProject, ABC):
     dependencies: "tuple[str, ...]" = tuple()
     dependencies_must_be_built: bool = False
     direct_dependencies_only: bool = False
+    # Some projects (e.g. python) need a native build for build tools, etc.
+    needs_native_build_for_crosscompile: bool = False
     # skip_toolchain_dependencies can be set to true for target aliases to skip the toolchain dependecies by default.
     # For example, when running "cheribuild.py morello-firmware --clean" we don't want to also do a clean build of LLVM.
     skip_toolchain_dependencies: bool = False
@@ -510,21 +512,18 @@ class SimpleProjectBase(AbstractProject, ABC):
     ) -> "typing.Iterator[Target]":
         if not include_sdk_dependencies:
             include_toolchain_dependencies = False  # --skip-sdk means skip toolchain and skip sysroot
-        assert cls._xtarget is not None
-        dependencies = cls.dependencies
-        expected_build_arch = cls.get_crosscompile_target()
-        assert expected_build_arch is not None
-        assert cls._xtarget is not None
-        if expected_build_arch is None or cls._xtarget is None:
+        if cls._xtarget is None:
             raise ValueError("Cannot call _direct_dependencies() on a target alias")
+        expected_build_arch = cls._xtarget
+        dependencies = cls.dependencies
         if callable(dependencies):
-            if inspect.ismethod(dependencies):
-                dependencies = dependencies(config)
-            else:
-                # noinspection PyCallingNonCallable  (false positive, we used if callable() above)
-                dependencies = dependencies(cls, config)
-        assert isinstance(dependencies, tuple), "Expected a list and not " + str(type(dependencies))
+            dependencies = dependencies(config)
+        assert isinstance(dependencies, tuple), "Expected a tuple and not " + str(type(dependencies))
         dependencies = typing.cast("list[str]", list(dependencies))  # mutable copy to append transitive dependencies
+        if cls.needs_native_build_for_crosscompile and not expected_build_arch.is_native():
+            native_dep = cls.get_class_for_target(BasicCompilationTargets.NATIVE).target
+            if native_dep not in dependencies:
+                dependencies.insert(0, native_dep)
         # Also add the toolchain targets (e.g. llvm-native) and sysroot targets if needed:
         if not explicit_dependencies_only:
             if include_toolchain_dependencies:

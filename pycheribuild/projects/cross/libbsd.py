@@ -42,9 +42,7 @@ class BuildLibbsd(CrossCompileAutotoolsProject):
     )
     default_install_dir = DefaultInstallDir.ROOTFS_LOCALBASE
 
-    @classmethod
-    def dependencies(cls, config) -> "tuple[str, ...]":
-        return ("libmd",)
+    dependencies = ("libmd",)
 
     def configure(self, **kwargs):
         self.run_cmd(self.source_dir / "autogen", cwd=self.source_dir)

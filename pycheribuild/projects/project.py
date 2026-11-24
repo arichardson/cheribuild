@@ -424,8 +424,6 @@ class Project(SimpleProject):
     default_source_dir: ComputedDefaultValue[Path] = ComputedDefaultValue(
         function=_default_source_dir, as_string=lambda cls: "$SOURCE_ROOT/" + cls.default_directory_basename
     )
-    # Some projects (e.g. python) need a native build for build tools, etc.
-    needs_native_build_for_crosscompile: bool = False
     # Some projects build docbook xml files and in order to do so we need to set certain env vars to skip the
     # DTD validation with newer XML processing tools.
     builds_docbook_xml: bool = False
@@ -445,8 +443,6 @@ class Project(SimpleProject):
 
     @classmethod
     def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
-        if cls.needs_native_build_for_crosscompile and not cls.get_crosscompile_target().is_native():
-            return (cls.get_class_for_target(BasicCompilationTargets.NATIVE).target,)
         return tuple()
 
     @classmethod

@@ -41,9 +41,7 @@ class BuildLibxo(CrossCompileAutotoolsProject):
     )
     default_install_dir = DefaultInstallDir.ROOTFS_LOCALBASE
 
-    @classmethod
-    def dependencies(cls, config) -> "tuple[str, ...]":
-        return "libbsd", "libmd"
+    dependencies = ("libbsd", "libmd")
 
     def setup(self):
         super().setup()

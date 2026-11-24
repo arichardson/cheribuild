@@ -2315,10 +2315,7 @@ class BuildCheriBsdSysrootArchive(SimpleProject):
     rootfs_source_class: "type[BuildCHERIBSD]" = BuildCHERIBSD
     install_dir_override: "ClassVar[Optional[Path]]"
     _supported_architectures = rootfs_source_class.supported_architectures()
-
-    @classmethod
-    def dependencies(cls, _: CheriConfig) -> "tuple[str, ...]":
-        return (cls.rootfs_source_class.target,)
+    dependencies = (rootfs_source_class.target,)
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)

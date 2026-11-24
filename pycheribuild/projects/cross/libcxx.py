@@ -75,10 +75,7 @@ class BuildLibCXXRT(_CxxRuntimeCMakeProject):
     repository = GitRepository("https://github.com/CTSRD-CHERI/libcxxrt.git")
     _supported_architectures = CompilationTargets.ALL_SUPPORTED_CHERIBSD_AND_BAREMETAL_AND_HOST_TARGETS
 
-    @classmethod
-    def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
-        result = super().dependencies(config)
-        return (*result, "libunwind")
+    dependencies = ("libunwind",)
 
     def setup(self):
         super().setup()

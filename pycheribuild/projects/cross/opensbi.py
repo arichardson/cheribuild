@@ -330,9 +330,7 @@ class BuildAllianceOpenSBIWithUBoot(BuildAllianceOpenSBI):
         CompilationTargets.FREESTANDING_RISCV64_ZCHERI093_PURECAP,
     )
 
-    @classmethod
-    def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
-        return *super().dependencies(config), "cheri-alliance-u-boot"
+    dependencies = ("cheri-alliance-u-boot",)
 
     def setup(self):
         super().setup()
@@ -362,10 +360,7 @@ class BuildRVYOpenSBI(BuildAllianceOpenSBI):
 
 class BuildRVYOpenSBIWithUBoot(BuildRVYOpenSBI):
     target = "rvy-opensbi-u-boot"
-
-    @classmethod
-    def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
-        return *super().dependencies(config), "rvy-u-boot"
+    dependencies = ("rvy-u-boot",)
 
     def setup(self):
         super().setup()

@@ -32,7 +32,7 @@ import sys
 from .autotools_project import AutotoolsProject
 from .cross.bbl import BuildBBLNoPayload
 from .cross.cheribsd import BuildCheriBsdMfsKernel, ConfigPlatform
-from .project import BuildType, CheriConfig, DefaultInstallDir, GitRepository, MakeCommandKind
+from .project import BuildType, DefaultInstallDir, GitRepository, MakeCommandKind
 from .simple_project import SimpleProject
 from ..config.compilation_targets import CompilationTargets
 
@@ -73,10 +73,6 @@ class RunCheriSpikeBase(SimpleProject):
     _bbl_class = BuildBBLNoPayload.get_class_for_target(_bbl_xtarget)
     _source_class = None
 
-    @classmethod
-    def dependencies(cls, _: CheriConfig) -> "tuple[str, ...]":
-        return cls._source_class.target, cls._bbl_class.target, BuildCheriSpike.target
-
     def process(self):
         kernel_project = self._source_class.get_instance(self)
         kernel_config = kernel_project.default_kernel_config(ConfigPlatform.QEMU)
@@ -97,6 +93,11 @@ class RunCheriSpikeBase(SimpleProject):
 class RunCheriBsdSpike(RunCheriSpikeBase):
     target = "run-spike"
     _source_class = BuildCheriBsdMfsKernel
+    dependencies = (
+        BuildCheriBsdMfsKernel.target,
+        RunCheriSpikeBase._bbl_class.target,
+        BuildCheriSpike.target,
+    )
     _supported_architectures = (
         CompilationTargets.CHERIBSD_RISCV_XCHERI_PURECAP,
         CompilationTargets.CHERIBSD_RISCV_NO_CHERI,
