@@ -52,7 +52,14 @@ from .project import (
     MakeCommandKind,
     Project,
 )
-from .simple_project import BoolConfigOption, SimpleProject
+from .simple_project import (
+    BoolConfigOption,
+    EnumConfigOption,
+    ListConfigOption,
+    PathConfigOption,
+    SimpleProject,
+    StringConfigOption,
+)
 from ..config.compilation_targets import CompilationTargets
 from ..mtree import MtreeFile, MtreePath
 from ..qemu_utils import QemuOptions
@@ -121,12 +128,6 @@ def _default_disk_image_name(_: CheriConfig, directory: Path, project: "BuildDis
     return directory / (project.disk_image_prefix + project.build_configuration_suffix() + "." + suffix)
 
 
-def _default_disk_image_hostname(prefix: str) -> "ComputedDefaultValue[str]":
-    return ComputedDefaultValue(
-        function=lambda conf, proj: prefix + proj.build_configuration_suffix(), as_string=prefix + "-<ARCHITECTURE>"
-    )
-
-
 class FileSystemType(Enum):
     UFS = "ufs"
     ZFS = "zfs"
@@ -134,11 +135,12 @@ class FileSystemType(Enum):
 
 class BuildDiskImageBase(SimpleProject):
     do_not_add_to_targets = True
-    disk_image_path: Path
     _source_class: "type[Project]"
     strip_binaries = False  # True by default for minimal disk-image
     is_minimal = False  # To allow building a much smaller image
     disk_image_prefix: str
+    default_hostname_prefix: str
+    extra_files_suffix = ""
     default_disk_image_path = ComputedDefaultValue(
         function=lambda conf, proj: _default_disk_image_name(conf, conf.output_root, proj),
         as_string=lambda cls: "$OUTPUT_ROOT/" + cls.disk_image_prefix + "-<TARGET>-disk.img depending on architecture",
@@ -149,6 +151,49 @@ class BuildDiskImageBase(SimpleProject):
     )
     no_autoboot = BoolConfigOption(
         "no-autoboot", default=False, help="Disable autoboot and boot menu for targets that use loader(8)"
+    )
+    extra_files_dir = PathConfigOption(
+        "extra-files",
+        show_help=True,
+        default=ComputedDefaultValue(
+            function=lambda config, proj: config.source_root / ("extra-files" + proj.extra_files_suffix),
+            as_string=lambda cls: "$SOURCE_ROOT/extra-files" + cls.extra_files_suffix,
+        ),
+        help="A directory with additional files that will be added to the image",
+        metavar="DIR",
+    )
+    hostname = StringConfigOption(
+        "hostname",
+        show_help=False,
+        default=ComputedDefaultValue(
+            function=lambda conf, proj: proj.default_hostname_prefix + proj.build_configuration_suffix(),
+            as_string=lambda cls: cls.default_hostname_prefix + "-<ARCHITECTURE>",
+        ),
+        metavar="HOSTNAME",
+        help="The hostname to use for the disk image",
+    )
+    use_qcow2 = BoolConfigOption("use-qcow2", help="Convert the disk image to QCOW2 format instead of raw")
+    rootfs_type = EnumConfigOption(
+        "rootfs-type",
+        show_help=True,
+        kind=FileSystemType,
+        default=FileSystemType.UFS,
+        enum_choices=[FileSystemType.UFS, FileSystemType.ZFS],
+        help="Select the type of the root file system image.",
+    )
+    wget_via_tmp = BoolConfigOption(
+        "wget-via-tmp",
+        help="Use a directory in /tmp for recursive wget operations;"
+        "of interest in rare cases, like extra-files on smbfs.",
+    )
+    include_gdb = BoolConfigOption("include-gdb", default=True, help="Include GDB in the disk image (if it exists)")
+    include_kgdb = BoolConfigOption("include-kgdb", default=False, help="Include KGDB in the disk image (if it exists)")
+    disk_image_path = PathConfigOption(
+        "path",
+        default=ComputedDefaultValue.from_class_attr("default_disk_image_path"),
+        metavar="IMGPATH",
+        help="The output path for the disk image",
+        show_help=True,
     )
 
     # Make use of the mtree file created by make installworld to create a disk image without root privilege
@@ -166,57 +211,6 @@ class BuildDiskImageBase(SimpleProject):
     @classmethod
     def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
         return (cls._source_class.get_class_for_target(cls.get_crosscompile_target()).target,)
-
-    @classmethod
-    def setup_config_options(cls, *, default_hostname, extra_files_suffix="", **kwargs):
-        super().setup_config_options()
-        cls.extra_files_dir = cls.add_path_option(
-            "extra-files",
-            show_help=True,
-            default=lambda config, project: config.source_root / ("extra-files" + extra_files_suffix),
-            help="A directory with additional files that will be added to the "
-            "image (default: "
-            "'$SOURCE_ROOT/extra-files" + extra_files_suffix + "')",
-            metavar="DIR",
-        )
-        cls.hostname = cls.add_config_option(
-            "hostname",
-            show_help=False,
-            default=default_hostname,
-            metavar="HOSTNAME",
-            help="The hostname to use for the disk image",
-        )
-        if "use_qcow2" not in cls.__dict__:
-            cls.use_qcow2 = cls.add_bool_option(
-                "use-qcow2", help="Convert the disk image to QCOW2 format instead of raw"
-            )
-        cls.rootfs_type = cls.add_config_option(
-            "rootfs-type",
-            show_help=True,
-            kind=FileSystemType,
-            default=FileSystemType.UFS,
-            enum_choices=[FileSystemType.UFS, FileSystemType.ZFS],
-            help="Select the type of the root file system image.",
-        )
-        cls.wget_via_tmp = cls.add_bool_option(
-            "wget-via-tmp",
-            help="Use a directory in /tmp for recursive wget operations;"
-            "of interest in rare cases, like extra-files on smbfs.",
-        )
-        cls.include_gdb = cls.add_bool_option(
-            "include-gdb", default=True, help="Include GDB in the disk image (if it exists)"
-        )
-        cls.include_kgdb = cls.add_bool_option(
-            "include-kgdb", default=False, help="Include KGDB in the disk image (if it exists)"
-        )
-        assert cls.default_disk_image_path is not None
-        cls.disk_image_path = cls.add_path_option(
-            "path",
-            default=cls.default_disk_image_path,
-            metavar="IMGPATH",
-            help="The output path for the disk image",
-            show_help=True,
-        )
 
     def check_system_dependencies(self) -> None:
         super().check_system_dependencies()
@@ -1076,6 +1070,25 @@ class BuildMinimalCheriBSDDiskImage(BuildDiskImageBase):
     target = "disk-image-minimal"
     _source_class = BuildCHERIBSD
     disk_image_prefix = "cheribsd-minimal"
+    default_hostname_prefix = "cheribsd-minimal"
+    extra_files_suffix = "-minimal"
+
+    strip_binaries = BoolConfigOption("strip", default=True, help="strip ELF files to reduce size of generated image")
+    include_cheribsdtest = BoolConfigOption(
+        "include-cheribsdtest", default=True, help="Also add static cheribsdtest base variants to the disk image"
+    )
+    include_pmc = BoolConfigOption(
+        "include-pmc", default=True, help="Include PMC tools and kernel modules in the disk image"
+    )
+    kernels = ListConfigOption(
+        "kernel-names",
+        default=[""],
+        help="Kernel(s) to include in the image; empty string or '/' for /boot/kernel/, X for /boot/kernel.X/",
+    )
+    extra_files_lists = ListConfigOption(
+        "extra-files-lists",
+        help="Files containing a list of files from the full rootfs to include in the minimal image",
+    )
 
     class _MinimalFileTemplates(_AdditionalFileTemplates):
         def get_rc_conf_template(self):
@@ -1084,30 +1097,6 @@ class BuildMinimalCheriBSDDiskImage(BuildDiskImageBase):
     @property
     def include_boot_kernel(self) -> bool:
         return not QemuOptions(self.crosscompile_target).can_boot_kernel_directly
-
-    @classmethod
-    def setup_config_options(cls, **kwargs):
-        super().setup_config_options(
-            default_hostname=_default_disk_image_hostname("cheribsd-minimal"), extra_files_suffix="-minimal", **kwargs
-        )
-        cls.strip_binaries = cls.add_bool_option(
-            "strip", default=True, help="strip ELF files to reduce size of generated image"
-        )
-        cls.include_cheribsdtest = cls.add_bool_option(
-            "include-cheribsdtest", default=True, help="Also add static cheribsdtest base variants to the disk image"
-        )
-        cls.include_pmc = cls.add_bool_option(
-            "include-pmc", default=True, help="Include PMC tools and kernel modules in the disk image"
-        )
-        cls.kernels = cls.add_list_option(
-            "kernel-names",
-            default=[""],
-            help="Kernel(s) to include in the image; empty string or '/' for /boot/kernel/, X for /boot/kernel.X/",
-        )
-        cls.extra_files_lists = cls.add_list_option(
-            "extra-files-lists",
-            help="Files containing a list of files from the full rootfs to include in the minimal image",
-        )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -1449,6 +1438,7 @@ class BuildCheriBSDDiskImage(BuildDiskImageBase):
     target = "disk-image"
     _source_class = BuildCHERIBSD
     disk_image_prefix = "cheribsd"
+    default_hostname_prefix = "cheribsd"
 
     @classmethod
     def dependencies(cls, config) -> "tuple[str, ...]":
@@ -1461,10 +1451,6 @@ class BuildCheriBSDDiskImage(BuildDiskImageBase):
             if gdb_xtarget in gdb_cls.supported_architectures():
                 result += (gdb_cls.get_class_for_target(gdb_xtarget).target,)
         return result
-
-    @classmethod
-    def setup_config_options(cls, **kwargs):
-        super().setup_config_options(default_hostname=_default_disk_image_hostname("cheribsd"), **kwargs)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -1515,10 +1501,7 @@ class BuildFreeBSDImage(BuildDiskImageBase):
     include_os_in_target_suffix = False
     _source_class = BuildFreeBSD
     disk_image_prefix = "freebsd"
-
-    @classmethod
-    def setup_config_options(cls, **kwargs):
-        super().setup_config_options(default_hostname=_default_disk_image_hostname("freebsd"), **kwargs)
+    default_hostname_prefix = "freebsd"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
