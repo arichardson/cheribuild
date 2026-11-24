@@ -46,7 +46,6 @@ from .project import (
     CheriConfig,
     ComputedDefaultValue,
     CPUArchitecture,
-    CrossCompileTarget,
     DefaultInstallDir,
     GitRepository,
     MakeCommandKind,
@@ -198,15 +197,6 @@ class BuildDiskImageBase(SimpleProject):
 
     # Make use of the mtree file created by make installworld to create a disk image without root privilege
     manifest_file: Path  # Initialized after __init__
-
-    @classmethod
-    def default_architecture(cls) -> Optional[CrossCompileTarget]:
-        assert cls._source_class is not None
-        return cls._source_class.default_architecture()
-
-    @classmethod
-    def supported_architectures(cls) -> "tuple[CrossCompileTarget, ...]":
-        return cls._source_class.supported_architectures()
 
     @classmethod
     def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
@@ -1069,6 +1059,7 @@ class BuildDiskImageBase(SimpleProject):
 class BuildMinimalCheriBSDDiskImage(BuildDiskImageBase):
     target = "disk-image-minimal"
     _source_class = BuildCHERIBSD
+    _supported_architectures = BuildCHERIBSD.supported_architectures()
     disk_image_prefix = "cheribsd-minimal"
     default_hostname_prefix = "cheribsd-minimal"
     extra_files_suffix = "-minimal"
@@ -1437,6 +1428,7 @@ class BuildMfsRootCheriBSDDiskImage(BuildMinimalCheriBSDDiskImage):
 class BuildCheriBSDDiskImage(BuildDiskImageBase):
     target = "disk-image"
     _source_class = BuildCHERIBSD
+    _supported_architectures = BuildCHERIBSD.supported_architectures()
     disk_image_prefix = "cheribsd"
     default_hostname_prefix = "cheribsd"
 
@@ -1500,6 +1492,7 @@ class BuildFreeBSDImage(BuildDiskImageBase):
     target = "disk-image-freebsd"
     include_os_in_target_suffix = False
     _source_class = BuildFreeBSD
+    _supported_architectures = BuildFreeBSD.supported_architectures()
     disk_image_prefix = "freebsd"
     default_hostname_prefix = "freebsd"
 
@@ -1512,4 +1505,5 @@ class BuildFreeBSDImage(BuildDiskImageBase):
 class BuildFreeBSDWithDefaultOptionsDiskImage(BuildFreeBSDImage):
     target = "disk-image-freebsd-with-default-options"
     _source_class = BuildFreeBSDWithDefaultOptions
+    _supported_architectures = BuildFreeBSDWithDefaultOptions.supported_architectures()
     hide_options_from_help = True

@@ -35,13 +35,13 @@ from .cmake_project import CMakeProject
 from .cross.cheribsd import BuildCHERIBSD
 from .project import CheriConfig, CPUArchitecture, DefaultInstallDir, GitRepository
 from .simple_project import SimpleProject, TargetAliasWithDependencies
-from ..config.target_info import CrossCompileTarget
 from ..utils import include_local_file
 
 
 class BuildCheriBSDSdk(TargetAliasWithDependencies):
     target = "cheribsd-sdk"
     is_sdk_target = True
+    _supported_architectures = BuildCHERIBSD.supported_architectures()
 
     @classmethod
     def dependencies(cls, _: CheriConfig) -> "tuple[str, ...]":
@@ -51,19 +51,12 @@ class BuildCheriBSDSdk(TargetAliasWithDependencies):
             deps = ("freestanding-cheri-sdk",)
         return (*deps, "cheribsd")
 
-    @classmethod
-    def supported_architectures(cls) -> "tuple[CrossCompileTarget, ...]":
-        return BuildCHERIBSD.supported_architectures()
-
 
 class BuildSdk(TargetAliasWithDependencies):
     target = "sdk"
     dependencies = ("cheribsd-sdk",)
     is_sdk_target = True
-
-    @classmethod
-    def supported_architectures(cls) -> "tuple[CrossCompileTarget, ...]":
-        return BuildCheriBSDSdk.supported_architectures()
+    _supported_architectures = BuildCheriBSDSdk.supported_architectures()
 
 
 class BuildCheriCompressedCaps(CMakeProject):

@@ -50,7 +50,6 @@ from .simple_project import (
 )
 from ..config.chericonfig import CheriConfig, ComputedDefaultValue
 from ..config.compilation_targets import CompilationTargets
-from ..config.target_info import CrossCompileTarget
 from ..processutils import extract_version, popen
 from ..utils import (
     AnsiColour,
@@ -518,10 +517,6 @@ class LaunchFVPBase(SimpleProject):
     def dependencies(cls, _: CheriConfig) -> "tuple[str, ...]":
         return "install-morello-fvp", cls._source_class.target, "morello-firmware"
 
-    @classmethod
-    def supported_architectures(cls) -> "tuple[CrossCompileTarget, ...]":
-        return tuple(x for x in cls._source_class.supported_architectures() if x.is_aarch64(include_purecap=True))
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fvp_project = None
@@ -836,8 +831,14 @@ class LaunchFVPBase(SimpleProject):
 class LaunchFVPCheriBSD(LaunchFVPBase):
     target = "run-fvp"
     _source_class = BuildCheriBSDDiskImage
+    _supported_architectures = tuple(
+        x for x in BuildCheriBSDDiskImage.supported_architectures() if x.is_aarch64(include_purecap=True)
+    )
 
 
 class LaunchFVPFreeBsd(LaunchFVPBase):
     target = "run-fvp-freebsd"
     _source_class = BuildFreeBSDImage
+    _supported_architectures = tuple(
+        x for x in BuildFreeBSDImage.supported_architectures() if x.is_aarch64(include_purecap=True)
+    )

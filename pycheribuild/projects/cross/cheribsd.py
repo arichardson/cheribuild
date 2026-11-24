@@ -2171,10 +2171,7 @@ class BuildCheriBsdMfsImageAndKernels(TargetAliasWithDependencies):
     target: str = "cheribsd-mfs-kernels"
     dependencies: "tuple[str, ...]" = ("disk-image-mfs-root", "cheribsd-mfs-root-kernel")
     direct_dependencies_only: bool = True
-
-    @classmethod
-    def supported_architectures(cls) -> "tuple[CrossCompileTarget, ...]":
-        return BuildCheriBsdMfsKernel.supported_architectures()
+    _supported_architectures = BuildCheriBsdMfsKernel.supported_architectures()
 
 
 if typing.TYPE_CHECKING:
@@ -2317,10 +2314,7 @@ class BuildCheriBsdSysrootArchive(SimpleProject):
     is_sdk_target: bool = True
     rootfs_source_class: "type[BuildCHERIBSD]" = BuildCHERIBSD
     install_dir_override: "ClassVar[Optional[Path]]"
-
-    @classmethod
-    def supported_architectures(cls) -> "tuple[CrossCompileTarget, ...]":
-        return cls.rootfs_source_class.supported_architectures()
+    _supported_architectures = rootfs_source_class.supported_architectures()
 
     @classmethod
     def dependencies(cls, _: CheriConfig) -> "tuple[str, ...]":

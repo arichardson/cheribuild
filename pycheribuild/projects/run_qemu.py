@@ -837,13 +837,6 @@ class _RunMultiArchFreeBSDImage(AbstractLaunchFreeBSD):
     kyua_test_files = ("/usr/tests/Kyuafile",)
 
     @classmethod
-    def supported_architectures(cls) -> "tuple[CrossCompileTarget, ...]":
-        if cls._freebsd_class is not None:
-            return cls._freebsd_class.supported_architectures()
-        assert cls._disk_image_class is not None
-        return cls._disk_image_class.supported_architectures()
-
-    @classmethod
     def get_cross_target_index(cls, **kwargs):
         xtarget = kwargs.get("xtarget", cls._xtarget)
         for idx, value in enumerate(cls.supported_architectures()):
@@ -851,13 +844,6 @@ class _RunMultiArchFreeBSDImage(AbstractLaunchFreeBSD):
                 return idx
         assert xtarget is None
         return -1  # return -1 for NONE
-
-    @classmethod
-    def default_architecture(cls) -> Optional[CrossCompileTarget]:
-        if cls._freebsd_class is not None:
-            return cls._freebsd_class.default_architecture()
-        assert cls._disk_image_class is not None
-        return cls._disk_image_class.default_architecture()
 
     @classmethod
     def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
@@ -900,6 +886,7 @@ class _RunMultiArchFreeBSDImage(AbstractLaunchFreeBSD):
 class LaunchCheriBSD(_RunMultiArchFreeBSDImage):
     target = "run"
     _disk_image_class = BuildCheriBSDDiskImage
+    _supported_architectures = BuildCheriBSDDiskImage.supported_architectures()
     kyua_test_files = tuple()  # don't run kyua tests by default for CheriBSD
 
     @classmethod
@@ -954,6 +941,7 @@ class LaunchFreeBSD(_RunMultiArchFreeBSDImage):
     target = "run-freebsd"
     hide_options_from_help = True
     _disk_image_class = BuildFreeBSDImage
+    _supported_architectures = BuildFreeBSDImage.supported_architectures()
 
     @classmethod
     def default_ssh_port(cls) -> int:
@@ -964,6 +952,7 @@ class LaunchFreeBSDWithDefaultOptions(_RunMultiArchFreeBSDImage):
     target = "run-freebsd-with-default-options"
     hide_options_from_help = True
     _disk_image_class = BuildFreeBSDWithDefaultOptionsDiskImage
+    _supported_architectures = BuildFreeBSDWithDefaultOptionsDiskImage.supported_architectures()
 
     @classmethod
     def default_ssh_port(cls) -> int:
@@ -973,6 +962,7 @@ class LaunchFreeBSDWithDefaultOptions(_RunMultiArchFreeBSDImage):
 class LaunchMinimalCheriBSD(LaunchCheriBSD):
     target = "run-minimal"
     _disk_image_class = BuildMinimalCheriBSDDiskImage
+    _supported_architectures = BuildMinimalCheriBSDDiskImage.supported_architectures()
 
     @classmethod
     def default_ssh_port(cls) -> int:
@@ -988,16 +978,16 @@ class LaunchCheriBsdMfsRoot(LaunchMinimalCheriBSD):
     _freebsd_class = BuildCheriBsdMfsKernel
     _disk_image_class = None
     _uses_disk_image = False
+    # XXX: Existing code isn't ready to run these but we want to support building them
+    _supported_architectures = tuple(
+        x
+        for x in BuildCheriBsdMfsKernel.supported_architectures()
+        if x not in {CompilationTargets.CHERIBSD_AARCH64, *CompilationTargets.ALL_CHERIBSD_MORELLO_TARGETS}
+    )
 
     @classmethod
     def default_ssh_port(cls) -> int:
         return get_default_ssh_forwarding_port(40 + cls.get_cross_target_index())
-
-    # XXX: Existing code isn't ready to run these but we want to support building them
-    @classmethod
-    def supported_architectures(cls) -> "tuple[CrossCompileTarget, ...]":
-        exclude = {CompilationTargets.CHERIBSD_AARCH64, *CompilationTargets.ALL_CHERIBSD_MORELLO_TARGETS}
-        return tuple(x for x in super().supported_architectures() if x not in exclude)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -1012,10 +1002,7 @@ class BuildAndRunCheriBSD(TargetAliasWithDependencies):
     include_os_in_target_suffix = False
     dependencies = ("cheribsd", "disk-image", "run")
     direct_dependencies_only = True  # only rebuild toolchain, bbl or GDB if --include-dependencies is passed
-
-    @classmethod
-    def supported_architectures(cls) -> "tuple[CrossCompileTarget, ...]":
-        return LaunchCheriBSD.supported_architectures()
+    _supported_architectures = LaunchCheriBSD.supported_architectures()
 
 
 class BuildAndRunFreeBSD(TargetAliasWithDependencies):
@@ -1023,16 +1010,10 @@ class BuildAndRunFreeBSD(TargetAliasWithDependencies):
     include_os_in_target_suffix = False
     dependencies = ("freebsd", "disk-image-freebsd", "run-freebsd")
     direct_dependencies_only = True  # only rebuild toolchain, bbl or GDB if --include-dependencies is passed
-
-    @classmethod
-    def supported_architectures(cls) -> "tuple[CrossCompileTarget, ...]":
-        return LaunchFreeBSD.supported_architectures()
+    _supported_architectures = LaunchFreeBSD.supported_architectures()
 
 
 class BuildAll(TargetAliasWithDependencies):
     target = "all"
     dependencies = ("qemu", "sdk", "disk-image", "run")
-
-    @classmethod
-    def supported_architectures(cls) -> "tuple[CrossCompileTarget, ...]":
-        return LaunchCheriBSD.supported_architectures()
+    _supported_architectures = LaunchCheriBSD.supported_architectures()

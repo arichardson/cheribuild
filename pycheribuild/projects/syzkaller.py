@@ -185,10 +185,7 @@ class RunSyzkaller(SimpleProject):
         "debug",
         help="Run syz-manager in debug mode, requires manual startup of the VM.",
     )
-
-    @classmethod
-    def supported_architectures(cls):
-        return BuildSyzkaller.supported_architectures()
+    _supported_architectures = BuildSyzkaller.supported_architectures()
 
     def syzkaller_config(self, syzkaller: BuildSyzkaller):
         """Get path of syzkaller configuration file to use."""

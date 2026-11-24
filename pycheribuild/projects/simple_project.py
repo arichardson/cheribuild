@@ -480,6 +480,7 @@ class SimpleProjectBase(AbstractProject, ABC):
     _build_dir: Optional[Path] = None
     _initial_build_dir: Optional[Path] = None
 
+    @typing.final
     @classmethod
     def supported_architectures(cls) -> "tuple[CrossCompileTarget, ...]":
         return cls._supported_architectures
@@ -1823,14 +1824,7 @@ class ProjectSubclassDefinitionHook(ABCMeta):
         if cls.__dict__.get("dependencies_must_be_built") and not cls.dependencies:
             sys.exit("PseudoTarget with no dependencies should not exist!! Target name = " + target_name)
 
-        supported_archs_override = cls.__dict__.get("_supported_architectures")
         supported_archs = cls.supported_architectures()
-        if supported_archs_override is not None and supported_archs_override != supported_archs:
-            # We have to use the default supported_architectures @classmethod otherwise the return value is wrong.
-            die(
-                f"{cls.target} overrides _supported_architectures inconsistently: "
-                f"expected {supported_archs_override} but got {supported_archs}"
-            )
         assert supported_archs, "Must not be empty: " + str(supported_archs)
         assert isinstance(supported_archs, tuple)
         assert len(set(supported_archs)) == len(supported_archs), (

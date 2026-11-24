@@ -31,7 +31,6 @@ from ..build_qemu import BuildQEMU
 from ..project import DefaultInstallDir
 from ..run_qemu import LaunchQEMUBase
 from ..simple_project import BoolConfigOption
-from ...config.target_info import CrossCompileTarget
 
 
 class BuildLittleKernel(CrossCompileMakefileProject):
@@ -222,10 +221,7 @@ class LaunchLittlekernelQEMU(LaunchQEMUBase):
     _enable_smbfs_support = False
     _add_virtio_rng = False
     _uses_disk_image = False
-
-    @classmethod
-    def supported_architectures(cls) -> "tuple[CrossCompileTarget, ...]":
-        return BuildLittleKernel.supported_architectures()
+    _supported_architectures = BuildLittleKernel.supported_architectures()
 
     def setup(self):
         super().setup()

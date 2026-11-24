@@ -217,6 +217,7 @@ class AbstractProject(FileSystemUtils, metaclass=ABCMeta):
             return cls._needs_sysroot
         return not cls.get_crosscompile_target().is_native()
 
+    @typing.final
     @classmethod
     def default_architecture(cls) -> "Optional[CrossCompileTarget]":
         return cls._default_architecture
