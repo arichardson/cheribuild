@@ -57,8 +57,11 @@ from ..project import (
 )
 from ..simple_project import (
     BoolConfigOption,
+    EnumConfigOption,
+    ListConfigOption,
     OptionalPathConfigOption,
     OptionalStringConfigOption,
+    PathConfigOption,
     SimpleProject,
     TargetAliasWithDependencies,
     _clear_line_sequence,
@@ -548,6 +551,18 @@ class CheriBSDConfigTable:
         )
 
 
+def _not_universe_target(cls: "type[BuildFreeBSDBase]") -> bool:
+    return not cls.universe_target
+
+
+def _not_kernel_only_target(cls: "type[BuildFreeBSDBase]") -> bool:
+    return not cls.kernel_only_target
+
+
+def _is_full_userspace_target(cls: "type[BuildFreeBSDBase]") -> bool:
+    return not cls.universe_target and not cls.kernel_only_target
+
+
 class BuildFreeBSDBase(Project):
     do_not_add_to_targets: bool = True  # base class only
     repository: GitRepository = GitRepository("https://github.com/freebsd/freebsd-src.git", default_branch="main")
@@ -556,26 +571,39 @@ class BuildFreeBSDBase(Project):
     is_large_source_repository: bool = True
     include_os_in_target_suffix: bool = False  # Avoid adding target_info.os_prefix to the target name.
     has_installsysroot_target: bool = False
-    default_extra_make_options: "list[str]" = [
-        # "-DWITHOUT_HTML",  # should not be needed
-        # "-DWITHOUT_SENDMAIL", "-DWITHOUT_MAIL",  # no need for sendmail
-        # "-DWITHOUT_SVNLITE",  # no need for SVN
-        # "-DWITHOUT_GAMES",  # not needed
-        # "-DWITHOUT_MAN",  # seems to be a majority of the install time
-        # "-DWITH_FAST_DEPEND",  # no separate make depend step, do it while compiling
-        # "-DWITH_INSTALL_AS_USER", should be enforced by -DNO_ROOT
-        # "-DWITH_DIRDEPS_BUILD", "-DWITH_DIRDEPS_CACHE",  # experimental fast build options
-        # "-DWITH_LIBCHERI_JEMALLOC"  # use jemalloc instead of -lmalloc_simple
-    ]
     has_optional_tests: bool = True
     default_build_tests: bool = True
     default_build_type: BuildType = BuildType.RELWITHDEBINFO
-    build_toolchain: "ClassVar[CompilerType]"  # Set in subclass
+    build_toolchain: CompilerType  # Set in subclass
     universe_target: bool = False
-    # Define the command line arguments here to make type checkers happy.
-    minimal: "ClassVar[bool]"
-    extra_make_args: "ClassVar[list[str]]"
-    extra_make_env: "ClassVar[list[str]]"
+    kernel_only_target: bool = False
+
+    extra_make_args = ListConfigOption(
+        "build-options",
+        metavar="OPTIONS",
+        help="Additional make options to be passed to make when building FreeBSD/CheriBSD. See `man src.conf` "
+        "for more info.",
+        show_help=True,
+    )
+    extra_make_env = ListConfigOption(
+        "extra-env",
+        metavar="ENV",
+        help="Additional make env to be passed to make when building FreeBSD/CheriBSD. See `man src-env.conf` "
+        "for more info.",
+        show_help=True,
+    )
+    debug_kernel = BoolConfigOption(
+        "debug-kernel",
+        help="Build the kernel with -O0 and verbose boot output",
+        show_help=False,
+        extra_condition=_not_universe_target,
+    )
+    minimal = BoolConfigOption(
+        "minimal",
+        show_help=False,
+        help="Don't build all of FreeBSD, just what is needed for running most CHERI tests/benchmarks",
+        extra_condition=_is_full_userspace_target,
+    )
 
     @property
     def use_bootstrapped_toolchain(self) -> bool:
@@ -588,43 +616,6 @@ class BuildFreeBSDBase(Project):
     @property
     def crossbuild(self) -> bool:
         return not OSInfo.IS_FREEBSD
-
-    @classmethod
-    def setup_config_options(cls, kernel_only_target=False, **kwargs) -> None:
-        super().setup_config_options(**kwargs)
-        cls.extra_make_args = cls.add_list_option(
-            "build-options",
-            default=cls.default_extra_make_options,
-            metavar="OPTIONS",
-            help="Additional make options to be passed to make when building FreeBSD/CheriBSD. See `man src.conf` "
-            "for more info.",
-            show_help=True,
-        )
-        cls.extra_make_env = cls.add_list_option(
-            "extra-env",
-            metavar="ENV",
-            help="Additional make env to be passed to make when building FreeBSD/CheriBSD. See `man src-env.conf` "
-            "for more info.",
-            show_help=True,
-        )
-        if cls.universe_target:
-            cls.minimal = False
-            return
-
-        cls.debug_kernel = cls.add_bool_option(
-            "debug-kernel", help="Build the kernel with -O0 and verbose boot output", show_help=False
-        )
-        if kernel_only_target:
-            cls.minimal = False
-            cls.build_tests = False
-            return  # The remaining options only affect the userspace build
-
-        if "minimal" not in cls.__dict__:
-            cls.minimal = cls.add_bool_option(
-                "minimal",
-                show_help=False,
-                help="Don't build all of FreeBSD, just what is needed for running most CHERI tests/benchmarks",
-            )
 
     def check_system_dependencies(self) -> None:
         super().check_system_dependencies()
@@ -767,127 +758,89 @@ class BuildFreeBSD(BuildFreeBSDBase):
     add_custom_make_options: bool = True
     bootstrap_llvm_binutils: bool = False
 
-    # The compiler to use for building freebsd (bundled/upstream-llvm/cheri-llvm/custom)
-    build_toolchain: "ClassVar[CompilerType]" = CompilerType.DEFAULT_COMPILER
     can_build_with_system_clang: bool = True  # Not true for CheriBSD
+
+    # KERNCONF always depends on the target, so we don't inherit this config option. The only exception is
+    # the global --kernel-config option that is provided for convenience and backwards compat.
+    kernel_config = ListConfigOption(
+        "kernel-config",
+        metavar="CONFIG",
+        show_help=True,
+        extra_fallback_config_names=["kernel-config"],
+        default=ComputedDefaultValue(
+            function=lambda _, p: [p.default_kernel_config()] if p.has_default_buildkernel_kernel_config() else [],
+            as_string="target-dependent, usually GENERIC",
+        ),
+        disabled_default=[],
+        use_default_fallback_config_names=False,
+        extra_condition=lambda cls: bool(cls._xtarget) and not cls.universe_target,
+        help="The kernel configuration to use for `make buildkernel`",
+    )
+    build_toolchain = EnumConfigOption(
+        "toolchain",
+        kind=CompilerType,
+        default=CompilerType.DEFAULT_COMPILER,
+        enum_choice_strings=[t.value for t in CompilerType],
+        help="The toolchain to use for building FreeBSD/CheriBSD.  When set to 'custom',"
+        " the 'toolchain-path' option must also be set",
+    )
+    _cross_toolchain_root = OptionalPathConfigOption("toolchain-path", help="Path to the cross toolchain tools")
+    with_debug_info = BoolConfigOption(
+        "debug-info",
+        default=True,
+        show_help=True,
+        help="pass make flags for building with debug info",
+    )
+    with_debug_files = BoolConfigOption(
+        "debug-files", default=True, help="Use split DWARF debug files if building with debug info"
+    )
+    fast_rebuild = BoolConfigOption("fast", help="Skip some (usually) unnecessary build steps to speed up rebuilds")
+    with_manpages = BoolConfigOption(
+        "with-manpages",
+        extra_condition=_not_kernel_only_target,
+        help="Also install manpages. This is off by default since they can just be read from the host.",
+    )
+    build_drm_kmod = BoolConfigOption(
+        "build-drm-kmod",
+        extra_condition=_not_kernel_only_target,
+        help="Also build drm-kmod during buildkernel",
+        show_help=False,
+    )
+    build_lib32 = BoolConfigOption(
+        "build-lib32",
+        default=True,
+        disabled_default=False,
+        extra_condition=lambda cls: (
+            not cls.kernel_only_target
+            and (cls._xtarget is None or cls._xtarget.is_nocpu() or not cls._xtarget.cpu_architecture.is_32bit())
+        ),
+        help="Build the 32-bit compatibility userspace libraries (if supported for the current architecture)",
+    )
+    explicit_subdirs_only = ListConfigOption(
+        "subdir",
+        metavar="SUBDIRS",
+        show_help=True,
+        default=ComputedDefaultValue(
+            function=lambda config, proj: config.freebsd_subdir,
+            as_string="the value of the global --freebsd-subdir options",
+        ),
+        disabled_default=[],
+        extra_condition=_is_full_userspace_target,
+        element_type=str,
+        help="Only build subdirs SUBDIRS instead of the full tree. Useful for quickly rebuilding individual"
+        " programs/libraries. If more than one dir is passed, they will be processed in order. Note: This"
+        " will break if not all dependencies have been built.",
+    )
+    keep_old_rootfs = BoolConfigOption(
+        "keep-old-rootfs",
+        extra_condition=_is_full_userspace_target,
+        help="Don't remove the whole old rootfs directory.  This can speed up installing but"
+        " may cause strange errors so is off by default.",
+    )
 
     @classmethod
     def get_rootfs_dir(cls, caller, cross_target: "Optional[CrossCompileTarget]" = None) -> Path:
         return cls.get_install_dir(caller, cross_target)
-
-    @classmethod
-    def setup_config_options(
-        cls,
-        bootstrap_toolchain=False,
-        use_upstream_llvm: Optional[bool] = None,
-        debug_info_by_default=True,
-        kernel_only_target=False,
-        **kwargs,
-    ) -> None:
-        super().setup_config_options(kernel_only_target=kernel_only_target, **kwargs)
-        if cls._xtarget and not cls.universe_target:
-            # KERNCONF always depends on the target, so we don't inherit this config option. The only exception is
-            # the global --kernel-config option that is provided for convenience and backwards compat.
-            cls.kernel_config = cls.add_list_option(
-                "kernel-config",
-                metavar="CONFIG",
-                show_help=True,
-                extra_fallback_config_names=["kernel-config"],
-                default=ComputedDefaultValue(
-                    function=lambda _, p: (
-                        [p.default_kernel_config()] if p.has_default_buildkernel_kernel_config() else []
-                    ),
-                    as_string="target-dependent, usually GENERIC",
-                ),
-                use_default_fallback_config_names=False,
-                help="The kernel configuration to use for `make buildkernel`",
-            )
-
-        if cls._xtarget is not None and cls._xtarget.is_hybrid_or_purecap_cheri():
-            # When targeting CHERI we have to use CHERI LLVM
-            assert not use_upstream_llvm
-            assert not bootstrap_toolchain
-            cls.build_toolchain = CompilerType.DEFAULT_COMPILER
-        elif bootstrap_toolchain:
-            assert not use_upstream_llvm
-            cls.build_toolchain = CompilerType.BOOTSTRAPPED
-            cls._cross_toolchain_root = None
-
-        if not bootstrap_toolchain:
-            cls.build_toolchain = cls.add_config_option(
-                "toolchain",
-                kind=CompilerType,
-                default=CompilerType.DEFAULT_COMPILER,
-                enum_choice_strings=[t.value for t in CompilerType],
-                help="The toolchain to use for building FreeBSD/CheriBSD.  When set to 'custom',"
-                " the 'toolchain-path' option must also be set",
-            )
-            cls._cross_toolchain_root = cls.add_optional_path_option(
-                "toolchain-path", help="Path to the cross toolchain tools"
-            )
-
-        cls.with_debug_info = cls.add_bool_option(
-            "debug-info",
-            default=debug_info_by_default,
-            show_help=True,
-            help="pass make flags for building with debug info",
-        )
-        cls.with_debug_files = cls.add_bool_option(
-            "debug-files", default=True, help="Use split DWARF debug files if building with debug info"
-        )
-        cls.fast_rebuild = cls.add_bool_option(
-            "fast", help="Skip some (usually) unnecessary build steps to speed up rebuilds"
-        )
-
-        if kernel_only_target:
-            cls.build_lib32 = False
-            cls.build_drm_kmod = False
-            cls.with_manpages = False
-            return  # The remaining options only affect the userspace build
-
-        subdir_default = ComputedDefaultValue(
-            function=lambda config, proj: config.freebsd_subdir,
-            as_string="the value of the global --freebsd-subdir options",
-        )
-
-        cls.with_manpages = cls.add_bool_option(
-            "with-manpages",
-            help="Also install manpages. This is off by default since they can just be read from the host.",
-        )
-        cls.build_drm_kmod = cls.add_bool_option(
-            "build-drm-kmod", help="Also build drm-kmod during buildkernel", show_help=False
-        )
-        if cls._xtarget is None or cls._xtarget.is_nocpu() or not cls._xtarget.cpu_architecture.is_32bit():
-            cls.build_lib32 = cls.add_bool_option(
-                "build-lib32",
-                default=True,
-                help="Build the 32-bit compatibility userspace libraries (if supported for the current architecture)",
-            )
-        else:
-            # XXX: this is not correct if we were to support a CHERI-64 userspace
-            assert not cls._xtarget.is_hybrid_or_purecap_cheri()
-            cls.build_lib32 = False
-
-        if cls.universe_target:
-            cls.explicit_subdirs_only = []
-            return
-
-        cls.explicit_subdirs_only = cls.add_list_option(
-            "subdir",
-            metavar="SUBDIRS",
-            show_help=True,
-            default=subdir_default,
-            element_type=str,
-            help="Only build subdirs SUBDIRS instead of the full tree. Useful for quickly rebuilding individual"
-            " programs/libraries. If more than one dir is passed, they will be processed in order. Note: This"
-            " will break if not all dependencies have been built.",
-        )
-
-        cls.keep_old_rootfs = cls.add_bool_option(
-            "keep-old-rootfs",
-            help="Don't remove the whole old rootfs directory.  This can speed up installing but"
-            " may cause strange errors so is off by default.",
-        )
 
     def get_default_kernel_platform(self) -> ConfigPlatform:
         if self.crosscompile_target.is_aarch64(include_purecap=True):
@@ -1852,10 +1805,8 @@ class BuildFreeBSDWithDefaultOptions(BuildFreeBSD):
         "build-target-llvm",
         help="Build LLVM for the target architecture. Note: this adds significant time to the build",
     )
-
-    @classmethod
-    def setup_config_options(cls, **kwargs) -> None:
-        super().setup_config_options(bootstrap_toolchain=True, **kwargs)
+    build_toolchain = CompilerType.BOOTSTRAPPED
+    _cross_toolchain_root = None
 
     def add_cross_build_options(self) -> None:
         # Just try to build as much as possible (but using make.py)
@@ -1896,84 +1847,82 @@ class BuildCHERIBSD(BuildFreeBSD):
         CompilationTargets.CHERIBSD_MORELLO_PURECAP,
     )
 
-    @classmethod
-    def setup_config_options(cls, kernel_only_target=False, **kwargs) -> None:
-        super().setup_config_options(
-            use_upstream_llvm=False,
-            kernel_only_target=kernel_only_target,
-        )
-        if cls.universe_target:
-            return
-        fpga_targets = CompilationTargets.ALL_CHERIBSD_RISCV_TARGETS
-        cls.build_fpga_kernels = cls.add_bool_option(
-            "build-fpga-kernels",
-            show_help=True,
-            _allow_unknown_targets=True,
-            only_add_for_targets=fpga_targets,
-            help="Also build kernels for the FPGA.",
-        )
-        cls.build_fett_kernels = cls.add_bool_option(
-            "build-fett-kernels",
-            show_help=False,
-            _allow_unknown_targets=True,
-            only_add_for_targets=fpga_targets,
-            help="Also build kernels for FETT.",
-        )
-        cls.mfs_root_image = cls.add_optional_path_option(
-            "mfs-root-image", help="Path to an MFS root image to be embedded in the kernel for booting"
-        )
-
-        cls.default_kernel_abi = cls.add_config_option(
-            "default-kernel-abi",
-            show_help=True,
-            _allow_unknown_targets=True,
-            only_add_for_targets=cls.purecap_kernel_targets,
-            kind=KernelABI,
-            default=KernelABI.PURECAP,
-            enum_choices=[KernelABI.HYBRID, KernelABI.PURECAP],
-            help="Select default kernel to build",
-        )
-
-        # We also want to add this config option to the fake "cheribsd" target (to keep the config file manageable)
-        cls.build_alternate_abi_kernels = cls.add_bool_option(
-            "build-alternate-abi-kernels",
-            show_help=True,
-            _allow_unknown_targets=True,
-            only_add_for_targets=cls.purecap_kernel_targets,
-            default=True,
-            help="Also build kernels with non-default ABI (purecap or hybrid)",
-        )
-
-        cls.build_benchmark_abi_kernels = cls.add_bool_option(
-            "build-benchmark-abi-kernels",
-            show_help=True,
-            only_add_for_targets=(
-                CompilationTargets.CHERIBSD_MORELLO_HYBRID,
-                CompilationTargets.CHERIBSD_MORELLO_PURECAP,
-            ),
-            default=False,
-            help="Also build Morello Benchmark ABI kernels",
-        )
-
-        cls.build_bench_kernels = cls.add_bool_option(
-            "build-bench-kernels", show_help=True, _allow_unknown_targets=True, help="Also build benchmark kernels"
-        )
-
-        cls.build_nocaprevoke_kernels = cls.add_bool_option(
-            "build-nocaprevoke-kernels",
-            show_help=True,
-            _allow_unknown_targets=True,
-            only_add_for_targets=CompilationTargets.ALL_CHERIBSD_CHERI_TARGETS_WITH_HYBRID,
-            help="Build kernels without caprevoke support",
-        )
-        if kernel_only_target:
-            return  # The remaining options only affect the userspace build
-        cls.sysroot_only = cls.add_bool_option(
-            "sysroot-only",
-            show_help=False,
-            help="Only build a sysroot instead of the full system. This will only "
-            "build the libraries and skip all binaries",
-        )
+    build_fpga_kernels = BoolConfigOption(
+        "build-fpga-kernels",
+        show_help=True,
+        _allow_unknown_targets=True,
+        only_add_for_targets=CompilationTargets.ALL_CHERIBSD_RISCV_TARGETS,
+        extra_condition=_not_universe_target,
+        help="Also build kernels for the FPGA.",
+    )
+    build_fett_kernels = BoolConfigOption(
+        "build-fett-kernels",
+        show_help=False,
+        _allow_unknown_targets=True,
+        only_add_for_targets=CompilationTargets.ALL_CHERIBSD_RISCV_TARGETS,
+        extra_condition=_not_universe_target,
+        help="Also build kernels for FETT.",
+    )
+    mfs_root_image = OptionalPathConfigOption(
+        "mfs-root-image",
+        extra_condition=_not_universe_target,
+        help="Path to an MFS root image to be embedded in the kernel for booting",
+    )
+    default_kernel_abi = EnumConfigOption(
+        "default-kernel-abi",
+        show_help=True,
+        _allow_unknown_targets=True,
+        only_add_for_targets=purecap_kernel_targets,
+        kind=KernelABI,
+        default=KernelABI.PURECAP,
+        enum_choices=[KernelABI.HYBRID, KernelABI.PURECAP],
+        extra_condition=_not_universe_target,
+        help="Select default kernel to build",
+    )
+    # We also want to add this config option to the fake "cheribsd" target (to keep the config file manageable)
+    build_alternate_abi_kernels = BoolConfigOption(
+        "build-alternate-abi-kernels",
+        show_help=True,
+        _allow_unknown_targets=True,
+        only_add_for_targets=purecap_kernel_targets,
+        default=True,
+        disabled_default=False,
+        extra_condition=_not_universe_target,
+        help="Also build kernels with non-default ABI (purecap or hybrid)",
+    )
+    build_benchmark_abi_kernels = BoolConfigOption(
+        "build-benchmark-abi-kernels",
+        show_help=True,
+        only_add_for_targets=(
+            CompilationTargets.CHERIBSD_MORELLO_HYBRID,
+            CompilationTargets.CHERIBSD_MORELLO_PURECAP,
+        ),
+        default=False,
+        extra_condition=_not_universe_target,
+        help="Also build Morello Benchmark ABI kernels",
+    )
+    build_bench_kernels = BoolConfigOption(
+        "build-bench-kernels",
+        show_help=True,
+        _allow_unknown_targets=True,
+        extra_condition=_not_universe_target,
+        help="Also build benchmark kernels",
+    )
+    build_nocaprevoke_kernels = BoolConfigOption(
+        "build-nocaprevoke-kernels",
+        show_help=True,
+        _allow_unknown_targets=True,
+        only_add_for_targets=CompilationTargets.ALL_CHERIBSD_CHERI_TARGETS_WITH_HYBRID,
+        extra_condition=_not_universe_target,
+        help="Build kernels without caprevoke support",
+    )
+    sysroot_only = BoolConfigOption(
+        "sysroot-only",
+        show_help=False,
+        extra_condition=_is_full_userspace_target,
+        help="Only build a sysroot instead of the full system. This will only "
+        "build the libraries and skip all binaries",
+    )
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
@@ -2125,6 +2074,8 @@ class BuildCheriBsdMfsKernel(BuildCHERIBSD):
     # We want the CheriBSD config options as well, so that defaults (e.g. build-alternate-abi-kernels) are inherited.
     _config_inherits_from: "type[BuildCHERIBSD]" = BuildCHERIBSD
     _build_dir: ReuseOtherProjectBuildDir = ReuseOtherProjectBuildDir(build_project=BuildCHERIBSD)
+    kernel_only_target = True
+    has_optional_tests = False
 
     def __init__(self, *args, **kwargs) -> None:
         super().__init__(*args, **kwargs)
@@ -2137,10 +2088,6 @@ class BuildCheriBsdMfsKernel(BuildCHERIBSD):
         from ..disk_image import BuildMfsRootCheriBSDDiskImage
 
         return BuildMfsRootCheriBSDDiskImage.get_instance(self).disk_image_path
-
-    @classmethod
-    def setup_config_options(cls, **kwargs) -> None:
-        super().setup_config_options(kernel_only_target=True, **kwargs)
 
     def has_default_buildkernel_kernel_config(self) -> bool:
         return False
@@ -2498,19 +2445,16 @@ else:
 
 
 class BuildFreeBSDUniverseMixin(UniverseMixinBase):
-    @classmethod
-    def setup_config_options(cls, **kwargs) -> None:
-        super().setup_config_options(**kwargs)
-        cls.worlds = cls.add_bool_option("worlds", help="Include building worlds", default=True)
-        cls.kernels = cls.add_bool_option("kernels", help="Include building kernels", default=True)
-        cls.universe_logdir = cls.add_path_option(
-            "universe-logdir",
-            default=ComputedDefaultValue(
-                function=lambda _, p: p.build_dir / "logs",
-                as_string="$BUILD_DIR/logs",
-            ),
-            help="Directory to store the logs for the build",
-        )
+    worlds = BoolConfigOption("worlds", help="Include building worlds", default=True)
+    kernels = BoolConfigOption("kernels", help="Include building kernels", default=True)
+    universe_logdir = PathConfigOption(
+        "universe-logdir",
+        default=ComputedDefaultValue(
+            function=lambda _, p: p.build_dir / "logs",
+            as_string="$BUILD_DIR/logs",
+        ),
+        help="Directory to store the logs for the build",
+    )
 
     @property
     def universe_args(self) -> MakeOptions:
@@ -2560,10 +2504,8 @@ class BuildFreeBSDUniverse(BuildFreeBSDUniverseMixin, BuildFreeBSD):
     _supported_architectures = (CompilationTargets.FREEBSD_NOCPU,)
     default_install_dir: DefaultInstallDir = DefaultInstallDir.DO_NOT_INSTALL
     universe_target = True
-
-    @classmethod
-    def setup_config_options(cls, **kwargs) -> None:
-        super().setup_config_options(bootstrap_toolchain=True, **kwargs)
+    build_toolchain = CompilerType.BOOTSTRAPPED
+    _cross_toolchain_root = None
 
 
 class BuildCheriBSDUniverse(BuildFreeBSDUniverseMixin, BuildCHERIBSD):
