@@ -42,7 +42,7 @@ from collections.abc import Sequence
 from enum import Enum
 from pathlib import Path
 from types import MappingProxyType
-from typing import Callable, ClassVar, Optional, TypeVar, Union, final
+from typing import Callable, Optional, TypeVar, Union, final
 
 from ..config.chericonfig import CheriConfig, ComputedDefaultValue, MipsFloatAbi, RiscvFloatAbi
 from ..config.config_loader_base import ConfigLoaderBase, ConfigOptionHandle, DefaultValueOnlyConfigOption
@@ -142,7 +142,6 @@ class PerProjectConfigOption(typing.Generic[T]):
             "extra_condition", None
         )
         self._kwargs = kwargs
-        self._handles: dict[tuple[type[SimpleProjectBase], CrossCompileTarget], ConfigOptionHandle[T]] = {}
 
     def _check_extra_condition(self, owner: "type[SimpleProjectBase]", xtarget: CrossCompileTarget) -> bool:
         if self.extra_condition is None:
@@ -152,13 +151,17 @@ class PerProjectConfigOption(typing.Generic[T]):
     def _get_handle(
         self, owner: "type[SimpleProjectBase]", xtarget: CrossCompileTarget
     ) -> "Optional[ConfigOptionHandle[T]]":
-        return self._handles.get((owner, xtarget))
+        loader = owner._config_loader
+        if (owner, xtarget) not in loader._registered_classes:
+            owner.setup_config_options(xtarget)
+        return loader._descriptor_handles.get((self, owner, xtarget))
 
     def register_config_option(
         self, owner: "type[SimpleProjectBase]", xtarget: CrossCompileTarget, **kwargs
     ) -> "Optional[ConfigOptionHandle[T]]":
+        loader = owner._config_loader
         if not self._check_extra_condition(owner, xtarget):
-            self._handles.pop((owner, xtarget), None)
+            loader._descriptor_handles.pop((self, owner, xtarget), None)
             return None
         reg_kwargs = {**self._kwargs, **kwargs}
         show_help = reg_kwargs.get("show_help", False)
@@ -173,9 +176,9 @@ class PerProjectConfigOption(typing.Generic[T]):
             **reg_kwargs,
         )
         if handle is not None:
-            self._handles[(owner, xtarget)] = handle
+            loader._descriptor_handles[(self, owner, xtarget)] = handle
         else:
-            self._handles.pop((owner, xtarget), None)
+            loader._descriptor_handles.pop((self, owner, xtarget), None)
         return handle
 
     def __get__(self, instance: "Optional[SimpleProjectBase]", owner: "type[SimpleProjectBase]") -> T:
@@ -1104,8 +1107,6 @@ class SimpleProjectBase(AbstractProject, ABC):
         help="Override --clean/--no-clean for this target only",
     )
 
-    _config_options_set: "ClassVar[set[tuple[type[SimpleProjectBase], CrossCompileTarget]]]" = set()
-
     @classmethod
     @final
     def setup_config_options(cls, xtarget: Optional[CrossCompileTarget] = None) -> None:
@@ -1114,8 +1115,12 @@ class SimpleProjectBase(AbstractProject, ABC):
             if xtarget is None and not cls._always_add_suffixed_targets and len(cls.supported_architectures()) == 1:
                 xtarget = cls.supported_architectures()[0]
         assert xtarget is not None, f"Cannot call setup_config_options() on {cls} without xtarget"
-        # assert (cls, xtarget) not in cls._config_options_set, "Setup called twice?"
-        cls._config_options_set.add((cls, xtarget))
+        if (cls, xtarget) in cls._config_loader._registered_classes:
+            return
+        cls._config_loader._registered_classes.add((cls, xtarget))
+        extra_fallback_class = getattr(cls, "_config_inherits_from", None)
+        if extra_fallback_class is not None:
+            extra_fallback_class.setup_config_options(xtarget)
         for v in cls._local_config_options.values():
             v.register_config_option(cls, xtarget)
 
@@ -1858,9 +1863,6 @@ class SimpleProject(SimpleProjectBase, metaclass=ProjectSubclassDefinitionHook):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         assert not self._should_not_be_instantiated, "Should not have instantiated " + self.__class__.__name__
-        assert (self.__class__, self.crosscompile_target) in self._config_options_set, (
-            "Forgot to call setup_config_options()? " + str(self.__class__)
-        )
 
 
 class FakeProject(SimpleProjectBase):

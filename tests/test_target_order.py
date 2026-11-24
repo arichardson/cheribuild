@@ -468,14 +468,16 @@ def _qtbase_x11_deps(suffix, for_qtwebkit=False):
 
 
 def _avoid_native_qtbase_x11_deps(monkeypatch: pytest.MonkeyPatch):
-    # Avoid native X11 dependencies. use-opengl also pulls in some X11 deps right now and minimal avoids all
-    # non-core deps to keep them the same across operating systems.
-    qtbase_native = target_manager.get_target_raw("qtbase-native")
-    for attr, value in (("use_x11", False), ("use_opengl", False), ("minimal", True)):
-        handle = inspect.getattr_static(BuildQtBase, attr)._get_handle(
-            qtbase_native.project_class, qtbase_native.xtarget
-        )
-        monkeypatch.setattr(handle._get_option(require_final=False), "default", value)
+    # Avoid native X11 dependencies:
+    monkeypatch.setattr(
+        inspect.getattr_static(BuildQtBase, "use_x11"),
+        "_default",
+        lambda c, p: not p.compiling_for_host() and not p.crosscompile_target.target_info_cls.is_macos(),
+    )
+    monkeypatch.setattr(
+        inspect.getattr_static(BuildQtBase, "use_opengl"), "_default", lambda c, p: not p.compiling_for_host()
+    )
+    monkeypatch.setattr(inspect.getattr_static(BuildQtBase, "minimal"), "_default", lambda c, p: p.compiling_for_host())
 
 
 def test_ksyntaxhighlighting_includes_native_dependency(monkeypatch: pytest.MonkeyPatch):

@@ -169,7 +169,7 @@ def real_main() -> None:
     # Make sure nothing other than the config loader uses this as it will include disabled target names
     del all_target_names
     SimpleProject._config_loader = config_loader
-    target_manager.register_command_line_options()
+    target_manager.register_command_line_options(config_loader)
     # load them from JSON/cmd line
     cheri_config.load()
     # Running as root inside Docker/containers is safe since it is isolated from the host.
@@ -188,6 +188,7 @@ def real_main() -> None:
         print("There are", len(names), "available targets:\n ", "\n  ".join(names))
         sys.exit()
     elif CheribuildAction.DUMP_CONFIGURATION in cheri_config.action:
+        target_manager.register_all_command_line_options()
         json_dict = OrderedDict()
         cheri_config.pretend = True
         cheri_config.quiet = True
@@ -201,6 +202,8 @@ def real_main() -> None:
         json.dump(json_dict, sys.stdout, sort_keys=True, cls=MyJsonEncoder, indent=4)
         sys.exit()
     elif cheri_config.get_config_option:
+        if "/" in cheri_config.get_config_option:
+            target_manager.register_config_options_for_target_prefix(cheri_config.get_config_option.split("/", 1)[0])
         if cheri_config.get_config_option not in config_loader.option_handles:
             fatal_error("Unknown config key", cheri_config.get_config_option, pretend=False)
         cheri_config.pretend = True

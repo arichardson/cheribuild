@@ -32,5 +32,5 @@ def _register_targets():
     ConfigLoaderBase._cheri_config = DefaultCheriConfig(loader, all_target_names)
     ConfigLoaderBase._cheri_config.TEST_MODE = True
     SimpleProject._config_loader = loader
-    target_manager.register_command_line_options()
+    target_manager.register_command_line_options(loader)
     ConfigLoaderBase._cheri_config.load()

@@ -84,6 +84,11 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
     ):
         self.__option_cls: type[ConfigOptionBase] = option_cls
         self.__command_line_only_options_cls: type[ConfigOptionBase] = command_line_only_options_cls
+        self.option_handles: dict[str, ConfigOptionHandle] = {}
+        self._descriptor_handles: dict[tuple[object, ...], ConfigOptionHandle] = {}
+        self._registered_classes: set[tuple[type, typing.Any]] = set()
+        self._register_target_options_prefix_callback: Optional[Callable[[str], None]] = None
+        self._register_all_target_options_callback: Optional[Callable[[], None]] = None
         self.unknown_config_option_is_error = False
         self.completion_excludes = []
         self._commandline_option_groups: dict[str, Optional[argparse._ArgumentGroup]] = {}
@@ -100,6 +105,14 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
         # put these right at the end since they are is not that useful
         self.freebsd_group = self.add_argument_group("FreeBSD and CheriBSD build configuration")
         self.docker_group = self.add_argument_group("Options controlling the use of docker for building")
+
+    def _register_target_options_for_prefix(self, prefix: str) -> None:
+        if self._register_target_options_prefix_callback is not None:
+            self._register_target_options_prefix_callback(prefix)
+
+    def _register_all_target_options(self) -> None:
+        if self._register_all_target_options_callback is not None:
+            self._register_all_target_options_callback()
 
     # noinspection PyShadowingBuiltins
     def add_commandline_only_option(
@@ -501,9 +514,7 @@ class ConfigOptionHandle(AbstractConfigOption[T]):
     def _finalize(self) -> None:
         self.__replaceable = False
 
-    def _get_option(self, require_final=True) -> "ConfigOptionBase[T]":
-        if require_final:
-            assert not self.__replaceable, f"Option handle not yet final for {self.full_option_name}"
+    def _get_option(self) -> "ConfigOptionBase[T]":
         return self.__option
 
     def _replace_option(self, option: "ConfigOptionBase[T]", replaceable: bool):
@@ -522,11 +533,11 @@ class ConfigOptionHandle(AbstractConfigOption[T]):
         return self._get_option()._load_option_impl(config, target_option_name)
 
     def debug_msg(self, *args, **kwargs) -> None:
-        return self._get_option(False).debug_msg(*args, **kwargs)
+        return self._get_option().debug_msg(*args, **kwargs)
 
     @property
     def full_option_name(self) -> str:
-        return self._get_option(False).full_option_name
+        return self._get_option().full_option_name
 
     @property
     def is_default_value(self) -> bool:

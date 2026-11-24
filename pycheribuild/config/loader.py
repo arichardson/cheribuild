@@ -349,8 +349,7 @@ class CommandLineConfigOption(ConfigOptionBase[T]):
     def _load_from_commandline(self) -> "Optional[_LoadedConfigValue]":
         assert self._loader._parsed_args  # load() must have been called before using this object
         # FIXME: check the fallback name here
-        assert hasattr(self._loader._parsed_args, self.action.dest)
-        result = getattr(self._loader._parsed_args, self.action.dest)  # from command line
+        result = getattr(self._loader._parsed_args, self.action.dest, None)  # from command line
         if result is None:
             return None
         return _LoadedConfigValue(result, None)
@@ -423,8 +422,6 @@ class DefaultValueOnlyConfigLoader(ConfigLoaderBase):
         super().__init__(
             option_cls=DefaultValueOnlyConfigOption, command_line_only_options_cls=DefaultValueOnlyConfigOption
         )
-        # Ignore options stored in other classes
-        self.option_handles = dict()
 
     def load(self) -> None:
         pass
@@ -535,6 +532,8 @@ class CommandLineConfigLoader(ConfigLoaderBase):
             print(coloured(AnsiColour.cyan, *args, sep=sep), file=sys.stderr, **kwargs)
 
     def _load_command_line_args(self) -> None:
+        if self.is_completing_arguments or any(s == "-h" or s.startswith("--help") for s in sys.argv[1:]):
+            self._register_all_target_options()
         if argcomplete and self.is_completing_arguments:
             if "_ARGCOMPLETE_BENCHMARK" in os.environ:
                 # Argcomplete < 2.0 needs the file in binary mode, >= 2.0 needs it in text mode.
@@ -558,6 +557,12 @@ class CommandLineConfigLoader(ConfigLoaderBase):
                     exclude=self.completion_excludes,  # hide these options from the output
                     print_suppressed=True,  # also include target-specific options
                 )
+        # Register config options for any targets referenced on the command line (e.g. --llvm/build-type=Debug)
+        for arg in sys.argv[1:]:
+            if arg.startswith("--"):
+                opt_name = arg[2:].split("=", 1)[0]
+                if "/" in opt_name:
+                    self._register_target_options_for_prefix(opt_name.split("/", 1)[0])
         # Handle cases such as cheribuild.py target1 --arg target2
         self._parsed_args, trailing = self._parser.parse_known_intermixed_args()
         for x in trailing:
@@ -566,16 +571,17 @@ class CommandLineConfigLoader(ConfigLoaderBase):
             if x.startswith("-"):
                 import difflib
 
-                # There is no officially supported API to get back all option strings, but fortunately we store
-                # all the actions here anyway
-                all_options = getattr(self._parser, "_option_string_actions", {}).keys()
-                if not all_options:
-                    error_message("Internal argparse API change, cannot detect available command line options.")
-                    all_options = ["--" + opt for opt in self.option_handles.keys()]
                 # Suggesting the correct config option is quite expensive (currently we have to scan over ~64K
                 # options), so we only do this when not running tests.
                 suggestions = None
                 if not self.is_running_unit_tests:
+                    self._register_all_target_options()
+                    # There is no officially supported API to get back all option strings, but fortunately we store
+                    # all the actions here anyway
+                    all_options = getattr(self._parser, "_option_string_actions", {}).keys()
+                    if not all_options:
+                        error_message("Internal argparse API change, cannot detect available command line options.")
+                        all_options = ["--" + opt for opt in self.option_handles.keys()]
                     suggestions = difflib.get_close_matches(x, all_options)
                 errmsg = "unknown argument '" + x + "'"
                 if suggestions:
@@ -819,6 +825,8 @@ class JsonAndCommandLineConfigLoader(CommandLineConfigLoader):
         if fullname == "#include":
             return True
 
+        if "/" in fullname:
+            self._register_target_options_for_prefix(fullname.split("/", 1)[0])
         found_handle = self.option_handles.get(fullname)
         # see if it is one of the alternate names is valid
         if found_handle is None:

@@ -37,6 +37,7 @@ from collections import OrderedDict
 from typing import Callable, Optional, Union, final
 
 from .config.chericonfig import CheriConfig
+from .config.config_loader_base import ConfigLoaderBase
 from .config.target_info import AbstractProject, CrossCompileTarget
 from .processutils import set_env
 from .utils import (
@@ -410,13 +411,34 @@ class TargetManager:
         else:
             self._all_targets[name] = SimpleTargetAlias(name, real_target, self)
 
-    def register_command_line_options(self) -> None:
-        # this cannot be done in the Project metaclass as otherwise we get
-        # RuntimeError: super(): empty __class__ cell
-        # https://stackoverflow.com/questions/13126727/how-is-super-in-python-3-implemented/28605694#28605694
+    def register_config_options_for_target_prefix(self, prefix: str) -> None:
+        tgt = self._all_targets.get(prefix)
+        if tgt is None:
+            tgt = self._targets_for_command_line_options_only.get(prefix)
+        if tgt is not None:
+            if isinstance(tgt, MultiArchTargetAlias):
+                for derived in tgt.derived_targets:
+                    derived.setup_config_options()
+            elif isinstance(tgt, SimpleTargetAlias):
+                tgt._real_target.setup_config_options()
+            else:
+                tgt.setup_config_options()
+            return
+        # Check legacy _config_file_aliases (e.g. "freebsd-mips" or "cheribsd-mips-hybrid")
+        for target in self._all_targets.values():
+            if not isinstance(target, _TargetAliasBase):
+                if prefix in target._config_file_aliases:
+                    target.setup_config_options()
+
+    def register_all_command_line_options(self) -> None:
         for tgt in self._all_targets.values():
             if not isinstance(tgt, _TargetAliasBase):
                 tgt.setup_config_options()
+
+    def register_command_line_options(self, config_loader: "ConfigLoaderBase") -> None:
+        # Hook up on-demand target option registration callbacks on the active config loader:
+        config_loader._register_target_options_prefix_callback = self.register_config_options_for_target_prefix
+        config_loader._register_all_target_options_callback = self.register_all_command_line_options
 
     @staticmethod
     def target_disabled_reason(target: Target, config: CheriConfig) -> Optional[str]:

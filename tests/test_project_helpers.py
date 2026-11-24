@@ -221,6 +221,8 @@ def test_subclass_option_inheritance_from_concrete_parent(tmp_path):
 
     class ParentConcreteProject(CMakeProject):
         target = "parent-concrete"
+        repository = ExternallyManagedSourceRepository()
+        default_install_dir = DefaultInstallDir.DO_NOT_INSTALL
         _supported_architectures = (CompilationTargets.NATIVE,)
 
         parent_option = IntConfigOption(
@@ -239,11 +241,16 @@ def test_subclass_option_inheritance_from_concrete_parent(tmp_path):
         def process(self):
             pass
 
-    for target in target_manager.targets(config):
-        if target.name in ("parent-concrete", "child-concrete"):
-            target.setup_config_options()
+    # Options are registered lazily on demand when accessed
+    assert "parent-concrete/parent-option" not in config.loader.option_handles
+    assert "child-concrete/parent-option" not in config.loader.option_handles
 
-    # Both parent and child target classes should have their respective option registered in the config loader
+    parent_instance = ParentConcreteProject(config, crosscompile_target=CompilationTargets.NATIVE)
+    child_instance = ChildConcreteProject(config, crosscompile_target=CompilationTargets.NATIVE)
+    assert parent_instance.parent_option == 100
+    assert child_instance.parent_option == 100
+
+    # Both parent and child target classes should now have their respective option registered in the config loader
     assert "parent-concrete/parent-option" in config.loader.option_handles
     assert "child-concrete/parent-option" in config.loader.option_handles
 

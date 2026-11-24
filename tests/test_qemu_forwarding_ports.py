@@ -13,7 +13,7 @@ load_all_projects()
 def test_qemu_launch_ports_no_conflict():
     config: CheriConfig = setup_mock_chericonfig()
     config.enable_hybrid_targets = True
-    target_manager.register_command_line_options()
+    target_manager.register_command_line_options(config.loader)
 
     # For each QEMU target, check all supported architectures and collect the forwarding ports
     allocated_ports = {}  # port -> (target_object, cls_object, arch_object)

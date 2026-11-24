@@ -832,9 +832,9 @@ def test_freebsd_toolchains(
         args.extend(["--" + target + "/toolchain", kind.value])
     args.extend(extra_args)
     config = _parse_arguments(args)
+    project = _get_target_instance(target, config, BuildFreeBSD)
     if "with-default-options" in target:
         assert f"{target}/toolchain" not in config.loader.option_handles
-    project = _get_target_instance(target, config, BuildFreeBSD)
     if isinstance(expected_path, SystemClangIfExistsElse):
         clang_root, _, _ = project._try_find_compatible_system_clang()
         expected_path = str(clang_root / "bin/clang") if clang_root is not None else expected_path.fallback

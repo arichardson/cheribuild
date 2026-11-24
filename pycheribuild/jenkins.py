@@ -254,7 +254,7 @@ def _jenkins_main() -> None:
     # Make sure nothing other than the config loader uses this as it will include disabled target names
     del all_target_names
     SimpleProject._config_loader = config_loader
-    target_manager.register_command_line_options()
+    target_manager.register_command_line_options(config_loader)
     cheri_config.load()
 
     # special target to extract the sdk
