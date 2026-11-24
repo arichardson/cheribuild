@@ -61,6 +61,9 @@ from ..processutils import extract_version, get_compiler_info, get_version_outpu
 from ..projects.simple_project import SimpleProject
 from ..utils import OSInfo, is_jenkins_build, warning_message
 
+if typing.TYPE_CHECKING:
+    from ..projects.run_qemu import ChosenQEMU
+
 
 class BuildLLVMInterface(SimpleProject if typing.TYPE_CHECKING else object):
     @classmethod
@@ -75,10 +78,7 @@ class LaunchFreeBSDInterface:
     disk_image: Optional[Path]
     kernel_project: Optional[SimpleProject]
     disk_image_project: Optional[SimpleProject]
-
-    @classmethod
-    def get_chosen_qemu(cls, config: CheriConfig):
-        raise NotImplementedError()
+    chosen_qemu: "ChosenQEMU"
 
     def get_qemu_mfs_root_kernel(self, use_benchmark_kernel: bool) -> Path:
         raise NotImplementedError()
@@ -644,7 +644,7 @@ class FreeBSDTargetInfo(_ClangBasedTargetInfo):
         if kernel_path and not has_test_extra_arg_override("--kernel"):
             cmd.extend(["--kernel", kernel_path])
         if not has_test_extra_arg_override("--qemu-cmd"):
-            chosen_qemu = run_instance.get_chosen_qemu(self.config)
+            chosen_qemu = run_instance.chosen_qemu
             # FIXME: this is rather ugly: In order to access the binary property we have to call setup() first, but
             #  we can't call setup() on the run_instance since that might result in multiple calls to setup().
             # noinspection PyProtectedMember

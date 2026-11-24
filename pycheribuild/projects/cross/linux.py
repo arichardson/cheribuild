@@ -401,17 +401,8 @@ class LaunchCheriAllianceLinuxDebian(LaunchQEMUBase):
         raise LookupError(f"Unsupported architecture: {self.crosscompile_target}")
 
     @classmethod
-    def get_cross_target_index(cls, **kwargs):
-        xtarget = kwargs.get("xtarget", cls._xtarget)
-        for idx, value in enumerate(cls.supported_architectures()):
-            if xtarget is value:
-                return idx
-        assert xtarget is None
-        return -1  # return -1 for NONE
-
-    @classmethod
     def default_ssh_port(cls) -> int:
-        return get_default_ssh_forwarding_port(cls.get_cross_target_index())
+        return get_default_ssh_forwarding_port(cls.get_cross_target_index(cls._xtarget))
 
     def download_debian_disk_image(self) -> Path:
         image_date = "20260601"

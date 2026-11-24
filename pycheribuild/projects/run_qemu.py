@@ -33,6 +33,7 @@ import shutil
 import socket
 import sys
 from enum import Enum
+from functools import cached_property
 from pathlib import Path
 from typing import Optional
 
@@ -142,10 +143,15 @@ class LaunchQEMUBase(SimpleProject):
     # Add a virtio RNG to speed up random number generation
     _add_virtio_rng = True
     _enable_smbfs_support = True
-    _cached_chosen_qemu: Optional[ChosenQEMU] = None
     kernel_project: Optional[Project] = None
     disk_image_project: Optional[Project] = None
     _uses_disk_image = True
+
+    @classmethod
+    def get_cross_target_index(cls, xtarget: Optional[CrossCompileTarget]) -> int:
+        if xtarget is None:
+            return -1  # return -1 for NONE
+        return cls.supported_architectures().index(xtarget)
 
     @classmethod
     def default_ssh_port(cls) -> Optional[int]:
@@ -266,15 +272,7 @@ class LaunchQEMUBase(SimpleProject):
         )
 
     @classmethod
-    def targets_reset(cls) -> None:
-        super().targets_reset()
-        cls._cached_chosen_qemu = None
-
-    @classmethod
     def get_chosen_qemu(cls, config: CheriConfig) -> ChosenQEMU:
-        if cls._cached_chosen_qemu is not None:
-            return cls._cached_chosen_qemu
-
         xtarget = cls.get_crosscompile_target()
         can_provide_src_via_smb = False
         supported_qemu_classes = []
@@ -364,11 +362,10 @@ class LaunchQEMUBase(SimpleProject):
                     can_provide_src_via_smb = qemu_class == BuildQEMU
                     qemu_binary = qemu_class.qemu_binary(None, xtarget=xtarget, config=config)
 
-        cls._cached_chosen_qemu = ChosenQEMU(qemu_class, qemu_binary, can_provide_src_via_smb)
-        return cls._cached_chosen_qemu
+        return ChosenQEMU(qemu_class, qemu_binary, can_provide_src_via_smb)
 
-    @property
-    def chosen_qemu(self):
+    @cached_property
+    def chosen_qemu(self) -> ChosenQEMU:
         return self.get_chosen_qemu(self.config)
 
     @classmethod
@@ -837,15 +834,6 @@ class _RunMultiArchFreeBSDImage(AbstractLaunchFreeBSD):
     kyua_test_files = ("/usr/tests/Kyuafile",)
 
     @classmethod
-    def get_cross_target_index(cls, **kwargs):
-        xtarget = kwargs.get("xtarget", cls._xtarget)
-        for idx, value in enumerate(cls.supported_architectures()):
-            if xtarget is value:
-                return idx
-        assert xtarget is None
-        return -1  # return -1 for NONE
-
-    @classmethod
     def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
         xtarget = cls.get_crosscompile_target()
         result = super().dependencies(config)
@@ -891,7 +879,7 @@ class LaunchCheriBSD(_RunMultiArchFreeBSDImage):
 
     @classmethod
     def default_ssh_port(cls) -> int:
-        add_to_port = cls.get_cross_target_index()
+        add_to_port = cls.get_cross_target_index(cls._xtarget)
         if add_to_port != 0:  # 1 is used by run-purecap
             add_to_port += 1
         return get_default_ssh_forwarding_port(add_to_port)
@@ -945,7 +933,7 @@ class LaunchFreeBSD(_RunMultiArchFreeBSDImage):
 
     @classmethod
     def default_ssh_port(cls) -> int:
-        return get_default_ssh_forwarding_port(10 + cls.get_cross_target_index())
+        return get_default_ssh_forwarding_port(10 + cls.get_cross_target_index(cls._xtarget))
 
 
 class LaunchFreeBSDWithDefaultOptions(_RunMultiArchFreeBSDImage):
@@ -956,7 +944,7 @@ class LaunchFreeBSDWithDefaultOptions(_RunMultiArchFreeBSDImage):
 
     @classmethod
     def default_ssh_port(cls) -> int:
-        return get_default_ssh_forwarding_port(20 + cls.get_cross_target_index())
+        return get_default_ssh_forwarding_port(20 + cls.get_cross_target_index(cls._xtarget))
 
 
 class LaunchMinimalCheriBSD(LaunchCheriBSD):
@@ -966,7 +954,7 @@ class LaunchMinimalCheriBSD(LaunchCheriBSD):
 
     @classmethod
     def default_ssh_port(cls) -> int:
-        return get_default_ssh_forwarding_port(30 + cls.get_cross_target_index())
+        return get_default_ssh_forwarding_port(30 + cls.get_cross_target_index(cls._xtarget))
 
     @property
     def _extra_test_args(self) -> "list[str]":
@@ -987,7 +975,7 @@ class LaunchCheriBsdMfsRoot(LaunchMinimalCheriBSD):
 
     @classmethod
     def default_ssh_port(cls) -> int:
-        return get_default_ssh_forwarding_port(40 + cls.get_cross_target_index())
+        return get_default_ssh_forwarding_port(40 + cls.get_cross_target_index(cls._xtarget))
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
