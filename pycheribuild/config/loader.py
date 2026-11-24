@@ -283,14 +283,10 @@ class CommandLineConfigOption(ConfigOptionBase[T]):
         if help_hidden and not self._loader.show_all_help:
             kwargs["help"] = argparse.SUPPRESS
         if isinstance(default, ComputedDefaultValue):
-            if _loader.is_generating_readme and default.as_readme_string is not None:
-                as_string = default.as_readme_string
+            if _loader.is_generating_readme:
+                self.default_str = default.get_as_readme_string(_owning_class)
             else:
-                as_string = default.as_string
-            if callable(as_string):
-                self.default_str = as_string(_owning_class)
-            else:
-                self.default_str = str(as_string)
+                self.default_str = default.get_as_string(_owning_class)
         elif default is not None:
             if isinstance(default, Enum) or isinstance(value_type, _EnumArgparseType):
                 # allow append

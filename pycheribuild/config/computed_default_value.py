@@ -45,86 +45,31 @@ class ComputedDefaultValue(typing.Generic[T]):
         function: "Callable[[ConfigTy, ProjectTy], T]",
         as_string: "Union[str, Callable[[type[ProjectTy]], str]]",
         as_readme_string: "Union[str, Callable[[type[ProjectTy]], str], None]" = None,
-        inherit: "typing.Optional[ComputedDefaultValue[T]]" = None,
     ):
-        if inherit is not None:
+        self.function: Callable[[typing.Any, typing.Any], T] = function
+        self.as_string: Union[str, Callable[[typing.Any], str]] = as_string
+        self.as_readme_string: Union[str, Callable[[typing.Any], str], None] = as_readme_string
 
-            def inheriting_function(config, project):
-                val = function(config, project)
-                if val is None:
-                    val = inherit.function(config, project)
-                return val
+    def get_as_string(self, owner_cls: typing.Any) -> str:
+        return self.as_string if isinstance(self.as_string, str) else self.as_string(owner_cls)
 
-            # pyrefly: ignore [invalid-type-var]
-            self.function = inheriting_function
-        else:
-            assert function is not None, "Must provide function or inherit"
-            self.function = function
+    def get_as_readme_string(self, owner_cls: typing.Any) -> str:
+        if self.as_readme_string is None:
+            return self.get_as_string(owner_cls)
+        return self.as_readme_string if isinstance(self.as_readme_string, str) else self.as_readme_string(owner_cls)
 
-        if inherit is not None:
-            assert callable(as_string), "Inheriting only makes sense with callable as_string"
+    @classmethod
+    def from_class_attr(cls, attr_name: str) -> "ComputedDefaultValue[T]":
+        def _get(obj: typing.Any) -> "ComputedDefaultValue[T]":
+            val = getattr(obj, attr_name)
+            assert isinstance(val, ComputedDefaultValue), f"{obj}.{attr_name} is not a ComputedDefaultValue: {val!r}"
+            return val
 
-            if not callable(inherit.as_string):
-
-                def inherit_as_string_wrapper(cls):
-                    return inherit.as_string
-
-                inherited_as_string = inherit_as_string_wrapper
-            else:
-                inherited_as_string = inherit.as_string
-
-            def inheriting_as_string(cls):
-                val = as_string(cls)
-                if val is not None:
-                    return val
-                return inherited_as_string(cls)
-
-            # pyrefly: ignore [invalid-type-var]
-            self.as_string = inheriting_as_string
-        else:
-            assert function is not None, "Must provide as_string or inherit"
-            self.as_string = as_string
-
-        if inherit is not None:
-            if not callable(as_readme_string):
-                assert as_readme_string is None, "Inheriting only makes sense with callable or None as_readme_string"
-
-                def as_readme_string_none_wrapper(cls):
-                    return None
-
-                as_readme_string = as_readme_string_none_wrapper
-
-            if not callable(inherit.as_readme_string):
-
-                def inherit_as_readme_string_wrapper(cls):
-                    return inherit.as_readme_string
-
-                inherited_as_readme_string = inherit_as_readme_string_wrapper
-            else:
-                inherited_as_readme_string = inherit.as_readme_string
-
-            # Prefer using the overridden as_string rather than the inherited
-            # as_readme_string so you only need to override as_readme_string if
-            # you need to use it yourself, rather than to avoid using an
-            # inherited one not consistent with your as_string
-            def inheriting_as_readme_string(cls):
-                assert callable(as_readme_string)
-                val = as_readme_string(cls)
-                if val is not None:
-                    return val
-                assert callable(as_string)
-                val = as_string(cls)
-                if val is not None:
-                    return val
-                val = inherited_as_readme_string(cls)
-                if val is not None:
-                    return val
-                return inherited_as_string(cls)
-
-            # pyrefly: ignore [invalid-type-var]
-            self.as_readme_string = inheriting_as_readme_string
-        else:
-            self.as_readme_string = as_readme_string
+        return cls(
+            function=lambda config, proj: _get(proj)(config, proj),
+            as_string=lambda owner_cls: _get(owner_cls).get_as_string(owner_cls),
+            as_readme_string=lambda owner_cls: _get(owner_cls).get_as_readme_string(owner_cls),
+        )
 
     def __call__(self, config, obj) -> T:
         return self.function(config, obj)

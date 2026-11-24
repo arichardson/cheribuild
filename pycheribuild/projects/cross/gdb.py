@@ -261,22 +261,23 @@ class BuildGDBBase(CrossCompileAutotoolsProject):
         super().run_tests()
 
 
-def _upstream_gdb_install_dir(config: CheriConfig, _: AbstractProject) -> Path:
-    return config.output_root / "upstream-gdb"
+def _upstream_gdb_default_install_dir_str(cls) -> str:
+    if cls._xtarget is None or cls._xtarget.is_native():
+        return "$INSTALL_ROOT/upstream-gdb"
+    return BuildGDBBase._default_install_dir_fn.get_as_string(cls)
 
 
 class BuildUpstreamGDB(BuildGDBBase):
     repository = GitRepository("git://sourceware.org/git/binutils-gdb.git")
     target = "upstream-gdb"
     _default_install_dir_fn = ComputedDefaultValue(
-        # pyrefly: ignore [bad-argument-type]
-        function=lambda config, proj: config.output_root / "upstream-gdb" if proj._xtarget.is_native() else None,
-        # NB: We set default_architecture so the unsuffixed target is native
-        as_string=lambda cls: (
-            "$INSTALL_ROOT/upstream-gdb" if cls._xtarget is None or cls._xtarget.is_native() else "ERROR"
+        function=lambda config, proj: (
+            config.output_root / "upstream-gdb"
+            if proj.crosscompile_target.is_native()
+            else BuildGDBBase._default_install_dir_fn(config, proj)
         ),
-        # pyrefly: ignore [bad-argument-type]
-        inherit=BuildGDBBase._default_install_dir_fn,  # ty:ignore[invalid-argument-type]
+        # NB: We set default_architecture so the unsuffixed target is native
+        as_string=_upstream_gdb_default_install_dir_str,
     )
 
     _supported_architectures = (

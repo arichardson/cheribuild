@@ -82,6 +82,8 @@ __all__ = [
     "FloatConfigOption",
     "IntConfigOption",
     "ListConfigOption",
+    "OptionalBoolConfigOption",
+    "OptionalEnumConfigOption",
     "OptionalFloatConfigOption",
     "OptionalIntConfigOption",
     "OptionalPathConfigOption",
@@ -118,28 +120,52 @@ def _default_stdout_filter(_: bytes) -> None:
     raise NotImplementedError("Should never be called, this is a dummy")
 
 
+_NO_DISABLED_DEFAULT = object()
+
+
 class DefaultValueOnlyDescriptor:
     def __init__(self, default):
         self.default = default
 
     def __get__(self, instance: "Optional[SimpleProjectBase]", owner: "type[SimpleProjectBase]"):
         if instance is None:
-            return self
-        if callable(self.default):
-            return self.default(instance.config, instance)
-        return self.default
+            if callable(self.default):
+                return self
+            return list(self.default) if isinstance(self.default, list) else self.default
+        val = self.default(instance.config, instance) if callable(self.default) else self.default
+        if isinstance(val, list):
+            return list(val)
+        return val
 
 
 class PerProjectConfigOption(typing.Generic[T]):
-    def __init__(self, name: str, help: str, default: "typing.Any", **kwargs) -> None:
+    def __init__(
+        self,
+        name: str,
+        help: str,
+        default: "typing.Any",
+        *,
+        kind: "Union[type[T], Callable[[str], T]]",
+        disabled_default: "typing.Any" = _NO_DISABLED_DEFAULT,
+        **kwargs,
+    ) -> None:
         self._name = name
         self._default = default
+        self._disabled_default = disabled_default
         self._help = help
+        self._kind = kind
         self.extra_condition = kwargs.pop("extra_condition", None)
         self._kwargs = kwargs
 
     def register_config_option(self, owner: "type[SimpleProjectBase]", **kwargs) -> ConfigOptionHandle[T]:
-        raise NotImplementedError()
+        reg_kwargs = {**self._kwargs, **kwargs}
+        show_help = reg_kwargs.get("show_help", False)
+        if callable(show_help):
+            reg_kwargs["show_help"] = show_help(owner)
+        return typing.cast(
+            ConfigOptionHandle[T],
+            owner.add_config_option(self._name, default=self._default, help=self._help, kind=self._kind, **reg_kwargs),
+        )
 
     def __set_name__(self, owner: "type[SimpleProjectBase]", name: str):
         # we know that _local_config_options is still a dict and not a MappingProxy when called here.
@@ -274,6 +300,8 @@ if typing.TYPE_CHECKING:
         name: str,
         help: str,
         default: "typing.Union[Optional[list[T]], ComputedDefaultValue[list[T]]]" = None,
+        *,
+        element_type: "Union[type[T], Callable[[str], T]]" = str,  # type: ignore[assignment]
         **kwargs,
     ) -> "list[T]":
         return typing.cast(list[T], default)
@@ -283,13 +311,7 @@ else:
         def __init__(
             self, name: str, help: str, default: "typing.Union[bool, ComputedDefaultValue[bool]]" = False, **kwargs
         ):
-            super().__init__(name, help, default, **kwargs)
-
-        def register_config_option(self, owner: "type[SimpleProjectBase]", **kwargs) -> ConfigOptionHandle:
-            return typing.cast(
-                ConfigOptionHandle,
-                owner.add_bool_option(self._name, default=self._default, help=self._help, **self._kwargs, **kwargs),
-            )
+            super().__init__(name, help, default, kind=bool, **kwargs)
 
     class OptionalBoolConfigOption(PerProjectConfigOption[Optional[bool]]):
         def __init__(
@@ -299,15 +321,7 @@ else:
             default: "typing.Union[Optional[bool], ComputedDefaultValue[Optional[bool]]]" = None,
             **kwargs,
         ):
-            super().__init__(name, help, default, **kwargs)
-
-        def register_config_option(self, owner: "type[SimpleProjectBase]", **kwargs) -> ConfigOptionHandle:
-            return typing.cast(
-                ConfigOptionHandle,
-                owner.add_config_option(
-                    self._name, default=self._default, help=self._help, kind=bool, **self._kwargs, **kwargs
-                ),
-            )
+            super().__init__(name, help, default, kind=bool, **kwargs)
 
     class EnumConfigOption(PerProjectConfigOption[EnumTy], typing.Generic[EnumTy]):
         def __init__(
@@ -321,16 +335,6 @@ else:
         ):
             super().__init__(name, help, default, kind=kind, **kwargs)
 
-        def register_config_option(self, owner: "type[SimpleProjectBase]", **kwargs) -> ConfigOptionHandle:
-            kind = self._kwargs["kind"]
-            other_kwargs = {k: v for k, v in self._kwargs.items() if k != "kind"}
-            return typing.cast(
-                ConfigOptionHandle,
-                owner.add_config_option(
-                    self._name, default=self._default, help=self._help, kind=kind, **other_kwargs, **kwargs
-                ),
-            )
-
     class OptionalEnumConfigOption(PerProjectConfigOption[Optional[EnumTy]], typing.Generic[EnumTy]):
         def __init__(
             self,
@@ -343,27 +347,9 @@ else:
         ):
             super().__init__(name, help, default, kind=kind, **kwargs)
 
-        def register_config_option(self, owner: "type[SimpleProjectBase]", **kwargs) -> ConfigOptionHandle:
-            kind = self._kwargs["kind"]
-            other_kwargs = {k: v for k, v in self._kwargs.items() if k != "kind"}
-            return typing.cast(
-                ConfigOptionHandle,
-                owner.add_config_option(
-                    self._name, default=self._default, help=self._help, kind=kind, **other_kwargs, **kwargs
-                ),
-            )
-
     class IntConfigOption(PerProjectConfigOption[int]):
         def __init__(self, name: str, help: str, default: "typing.Union[int, ComputedDefaultValue[int]]", **kwargs):
-            super().__init__(name, help, default, **kwargs)
-
-        def register_config_option(self, owner: "type[SimpleProjectBase]", **kwargs) -> ConfigOptionHandle:
-            return typing.cast(
-                ConfigOptionHandle,
-                owner.add_config_option(
-                    self._name, default=self._default, help=self._help, kind=int, **self._kwargs, **kwargs
-                ),
-            )
+            super().__init__(name, help, default, kind=int, **kwargs)
 
     class OptionalIntConfigOption(PerProjectConfigOption[Optional[int]]):
         def __init__(
@@ -373,27 +359,11 @@ else:
             default: "typing.Union[Optional[int], ComputedDefaultValue[Optional[int]]]" = None,
             **kwargs,
         ):
-            super().__init__(name, help, default, **kwargs)
-
-        def register_config_option(self, owner: "type[SimpleProjectBase]", **kwargs) -> ConfigOptionHandle:
-            return typing.cast(
-                ConfigOptionHandle,
-                owner.add_config_option(
-                    self._name, default=self._default, help=self._help, kind=int, **self._kwargs, **kwargs
-                ),
-            )
+            super().__init__(name, help, default, kind=int, **kwargs)
 
     class FloatConfigOption(PerProjectConfigOption[float]):
         def __init__(self, name: str, help: str, default: "typing.Union[float, ComputedDefaultValue[float]]", **kwargs):
-            super().__init__(name, help, default, **kwargs)
-
-        def register_config_option(self, owner: "type[SimpleProjectBase]", **kwargs) -> ConfigOptionHandle:
-            return typing.cast(
-                ConfigOptionHandle,
-                owner.add_config_option(
-                    self._name, default=self._default, help=self._help, kind=float, **self._kwargs, **kwargs
-                ),
-            )
+            super().__init__(name, help, default, kind=float, **kwargs)
 
     class OptionalFloatConfigOption(PerProjectConfigOption[Optional[float]]):
         def __init__(
@@ -403,15 +373,7 @@ else:
             default: "typing.Union[Optional[float], ComputedDefaultValue[Optional[float]]]" = None,
             **kwargs,
         ):
-            super().__init__(name, help, default, **kwargs)
-
-        def register_config_option(self, owner: "type[SimpleProjectBase]", **kwargs) -> ConfigOptionHandle:
-            return typing.cast(
-                ConfigOptionHandle,
-                owner.add_config_option(
-                    self._name, default=self._default, help=self._help, kind=float, **self._kwargs, **kwargs
-                ),
-            )
+            super().__init__(name, help, default, kind=float, **kwargs)
 
     class PathConfigOption(PerProjectConfigOption[Path]):
         def __init__(
@@ -421,15 +383,7 @@ else:
             default: "typing.Union[Path, ComputedDefaultValue[Path]]" = None,
             **kwargs,
         ):
-            super().__init__(name, help, default, **kwargs)
-
-        def register_config_option(self, owner: "type[SimpleProjectBase]", **kwargs) -> ConfigOptionHandle:
-            return typing.cast(
-                ConfigOptionHandle,
-                owner.add_config_option(
-                    self._name, default=self._default, help=self._help, kind=Path, **self._kwargs, **kwargs
-                ),
-            )
+            super().__init__(name, help, default, kind=Path, **kwargs)
 
     class OptionalPathConfigOption(PerProjectConfigOption[Optional[Path]]):
         def __init__(
@@ -439,15 +393,7 @@ else:
             default: "typing.Union[Optional[Path], ComputedDefaultValue[Optional[Path]]]" = None,
             **kwargs,
         ):
-            super().__init__(name, help, default, **kwargs)
-
-        def register_config_option(self, owner: "type[SimpleProjectBase]", **kwargs) -> ConfigOptionHandle:
-            return typing.cast(
-                ConfigOptionHandle,
-                owner.add_optional_path_option(
-                    self._name, default=self._default, help=self._help, **self._kwargs, **kwargs
-                ),
-            )
+            super().__init__(name, help, default, kind=Path, **kwargs)
 
     class StringConfigOption(PerProjectConfigOption[str]):
         def __init__(
@@ -457,15 +403,7 @@ else:
             default: "typing.Union[str, ComputedDefaultValue[str]]",
             **kwargs,
         ):
-            super().__init__(name, help, default, **kwargs)
-
-        def register_config_option(self, owner: "type[SimpleProjectBase]", **kwargs) -> ConfigOptionHandle:
-            return typing.cast(
-                ConfigOptionHandle,
-                owner.add_config_option(
-                    self._name, default=self._default, help=self._help, kind=str, **self._kwargs, **kwargs
-                ),
-            )
+            super().__init__(name, help, default, kind=str, **kwargs)
 
     class OptionalStringConfigOption(PerProjectConfigOption[Optional[str]]):
         def __init__(
@@ -475,31 +413,19 @@ else:
             default: "typing.Union[str, ComputedDefaultValue[Optional[str]], None]" = None,
             **kwargs,
         ):
-            super().__init__(name, help, default, **kwargs)
+            super().__init__(name, help, default, kind=str, **kwargs)
 
-        def register_config_option(self, owner: "type[SimpleProjectBase]", **kwargs) -> ConfigOptionHandle:
-            return typing.cast(
-                ConfigOptionHandle,
-                owner.add_optional_config_option(
-                    self._name, default=self._default, help=self._help, kind=str, **self._kwargs, **kwargs
-                ),
-            )
-
-    class ListConfigOption(PerProjectConfigOption[list[str]]):
+    class ListConfigOption(PerProjectConfigOption[list[T]], typing.Generic[T]):
         def __init__(
             self,
             name: str,
             help: str,
             default: "typing.Union[Optional[list[T]], ComputedDefaultValue[list[T]]]" = None,
+            *,
+            element_type: "Union[type[T], Callable[[str], T]]" = str,
             **kwargs,
         ):
-            super().__init__(name, help, default, **kwargs)
-
-        def register_config_option(self, owner: "type[SimpleProjectBase]", **kwargs) -> ConfigOptionHandle:
-            return typing.cast(
-                ConfigOptionHandle,
-                owner.add_list_option(self._name, default=self._default, help=self._help, **self._kwargs, **kwargs),
-            )
+            super().__init__(name, help, [] if default is None else default, kind=element_type, is_list=True, **kwargs)
 
 
 # ANSI escape sequence \e[2k clears the whole line, \r resets to beginning of line
@@ -1152,6 +1078,8 @@ class SimpleProjectBase(AbstractProject, ABC):
         fallback_config_names = []
         # For targets such as cheribsd-mfs-root-kernel to fall back to checking the value of the option for cheribsd
         extra_fallback_class = getattr(cls, "_config_inherits_from", None)
+        if callable(use_default_fallback_config_names):
+            use_default_fallback_config_names = use_default_fallback_config_names(cls)
         if use_default_fallback_config_names and (fallback_name_base or extra_fallback_class is not None):
             if fallback_name_base:
                 fallback_config_names.append(fallback_name_base + "/" + name)
@@ -1248,19 +1176,20 @@ class SimpleProjectBase(AbstractProject, ABC):
             # If the option has been overwritten to be a constant in a subclass we should not register it - check the
             # type of the ClassVar to determine if this is actually needed.
             option = inspect.getattr_static(cls, k)
-            # Register the option if it's a raw descriptor or a ConfigOptionHandle inherited from a concrete
+            # Register the option if it's a raw descriptor or a ConfigOptionHandle/DefaultValueOnlyDescriptor inherited from a concrete
             # parent target class that hasn't been registered specifically on this subclass yet (i.e. not in
             # cls.__dict__). For example, BuildCheriAllianceQEMU (cheri-alliance-qemu) inherits the 'targets' option
             # as a ConfigOptionHandle from its concrete parent BuildQEMU (qemu), and we must register it
             # specifically on cheri-alliance-qemu so it resolves to the custom default_targets list.
             if isinstance(option, PerProjectConfigOption) or (
-                isinstance(option, ConfigOptionHandle) and k not in cls.__dict__
+                isinstance(option, (ConfigOptionHandle, DefaultValueOnlyDescriptor)) and k not in cls.__dict__
             ):
                 if v.extra_condition is not None and not v.extra_condition(cls):
                     # If the option's extra condition is not met, replace the descriptor with
                     # DefaultValueOnlyDescriptor to dynamically evaluate the default value without
                     # registering it in the loader.
-                    setattr(cls, k, DefaultValueOnlyDescriptor(v._default))
+                    disabled_val = v._default if v._disabled_default is _NO_DISABLED_DEFAULT else v._disabled_default
+                    setattr(cls, k, DefaultValueOnlyDescriptor(disabled_val))
                 else:
                     setattr(cls, k, v.register_config_option(cls))
 
