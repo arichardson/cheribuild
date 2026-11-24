@@ -55,11 +55,9 @@ def _sort_targets(
     global_config.only_dependencies = only_dependencies
     real_targets = list(target_manager.get_target(t, config=global_config, caller="_sort_targets") for t in targets)
 
-    for t in real_targets:
-        if t.project_class._xtarget is None:
-            continue
     for t in target_manager.targets(global_config):
-        assert t.project_class._cached_full_deps is None
+        assert not t._creating_project
+        assert t._Target__project is None
     result = list(t.name for t in target_manager.get_all_targets(real_targets, global_config))
     # print("result = ", result)
     return result
@@ -400,17 +398,17 @@ def test_mfs_root_run():
     ]
 
 
-def _check_deps_not_cached(classes):
-    for c in classes:
+def _check_deps_not_cached(projects):
+    for p in projects:
         with pytest.raises(ValueError, match="cached_full_dependencies called before value was cached"):
             # noinspection PyProtectedMember
-            c.cached_full_dependencies()
+            p.cached_full_dependencies()
 
 
-def _check_deps_cached(classes):
-    for c in classes:
+def _check_deps_cached(projects):
+    for p in projects:
         # noinspection PyProtectedMember
-        assert len(c.cached_full_dependencies()) > 0
+        assert len(p.cached_full_dependencies()) > 0
 
 
 def _qtbase_x11_deps(suffix, for_qtwebkit=False):
@@ -489,15 +487,23 @@ def test_ksyntaxhighlighting_includes_native_dependency():
 
 def test_webkit_cached_deps():
     # regression test for a bug in caching deps
+    target_manager.reset()
     config = copy.copy(setup_mock_chericonfig())
     config.skip_sdk = True
     config.include_toolchain_dependencies = False
     config.include_dependencies = True
     _avoid_native_qtbase_x11_deps()
+    Target.instantiating_targets_should_warn = False
 
-    webkit_native = target_manager.get_target_raw("qtwebkit-native").project_class
-    webkit_purecap = target_manager.get_target_raw("qtwebkit-riscv64-purecap").project_class
-    webkit_riscv = target_manager.get_target_raw("qtwebkit-riscv64").project_class
+    webkit_native = target_manager.get_target_raw("qtwebkit-native")._get_or_create_project_no_setup(
+        None, config, caller=None
+    )
+    webkit_purecap = target_manager.get_target_raw("qtwebkit-riscv64-purecap")._get_or_create_project_no_setup(
+        None, config, caller=None
+    )
+    webkit_riscv = target_manager.get_target_raw("qtwebkit-riscv64")._get_or_create_project_no_setup(
+        None, config, caller=None
+    )
     # Check that the deps are not cached yet
     _check_deps_not_cached((webkit_native, webkit_purecap, webkit_riscv))
     assert inspect.getattr_static(webkit_native, "dependencies") == ("qtbase", "icu4c", "libxml2", "sqlite")
@@ -556,9 +562,9 @@ def test_gdb_cached_deps():
         "mpfr-morello-purecap",
         "gdb-morello-purecap",
     ]
-    gdb_morello = target_manager.get_target_raw("gdb-morello-purecap").project_class
+    gdb_morello = target_manager.get_target_raw("gdb-morello-purecap")
     # LLVM and CheriBSD is not included in the list above since we did not request them, but full deps should include
-    all_names = list(sorted([x.name for x in gdb_morello.cached_full_dependencies()]))
+    all_names = list(sorted([x.name for x in gdb_morello.cached_dependencies()]))
     assert all_names == [
         "cheribsd-morello-purecap",
         "gmp-morello-purecap",

@@ -74,11 +74,10 @@ class BuildBBLBase(CrossCompileAutotoolsProject):
         CompilationTargets.FREESTANDING_RISCV32,
     )
 
-    @classmethod
-    def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
+    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         result = super().dependencies(config)
-        if cls.kernel_class:
-            result += (cls.kernel_class.get_target_name(cls.get_crosscompile_target()),)
+        if self.kernel_class:
+            result += (self.kernel_class.get_target_name(self.crosscompile_target),)
         return result
 
     def setup(self):

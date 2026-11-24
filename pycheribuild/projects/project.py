@@ -441,8 +441,7 @@ class Project(SimpleProject):
     )
     configure_command: Optional[Path] = None
 
-    @classmethod
-    def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
+    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         return tuple()
 
     @classmethod

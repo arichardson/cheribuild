@@ -492,17 +492,15 @@ class SimpleProjectBase(AbstractProject, ABC):
     def _no_overwrite_allowed(self) -> "tuple[str]":
         return ("_xtarget",)
 
-    @classmethod
-    def all_dependency_names(cls, config: CheriConfig) -> "list[str]":
-        assert cls._xtarget is not None
-        if cls.__dict__.get("_cached_full_deps", None) is None:
-            cls._cache_full_dependencies(config)
-        return [t.name for t in cls.cached_full_dependencies()]
+    def all_dependency_names(self, config: CheriConfig) -> "list[str]":
+        assert self._xtarget is not None
+        if self._cached_full_deps is None:
+            self._cache_full_dependencies(config)
+        return [t.name for t in self.cached_full_dependencies()]
 
     # noinspection PyCallingNonCallable
-    @classmethod
     def _direct_dependencies(
-        cls,
+        self,
         config: CheriConfig,
         *,
         include_toolchain_dependencies: bool,
@@ -511,32 +509,32 @@ class SimpleProjectBase(AbstractProject, ABC):
     ) -> "typing.Iterator[Target]":
         if not include_sdk_dependencies:
             include_toolchain_dependencies = False  # --skip-sdk means skip toolchain and skip sysroot
-        if cls._xtarget is None:
+        expected_build_arch = self.crosscompile_target
+        if expected_build_arch is None:
             raise ValueError("Cannot call _direct_dependencies() on a target alias")
-        expected_build_arch = cls._xtarget
-        dependencies = cls.dependencies
-        if callable(dependencies):
-            dependencies = dependencies(config)
-        assert isinstance(dependencies, tuple), "Expected a tuple and not " + str(type(dependencies))
-        dependencies = typing.cast("list[str]", list(dependencies))  # mutable copy to append transitive dependencies
-        if cls.needs_native_build_for_crosscompile and not expected_build_arch.is_native():
-            native_dep = cls.get_target_name(BasicCompilationTargets.NATIVE)
+        deps_attr: Union[tuple[str, ...], Callable[[CheriConfig], tuple[str, ...]]] = self.dependencies
+        if not isinstance(deps_attr, tuple):
+            deps_attr = deps_attr(config)
+        assert isinstance(deps_attr, tuple), "Expected a tuple and not " + str(type(deps_attr))
+        dependencies: list[str] = list(deps_attr)  # mutable copy to append transitive dependencies
+        if self.needs_native_build_for_crosscompile and not expected_build_arch.is_native():
+            native_dep = self.get_target_name(BasicCompilationTargets.NATIVE)
             if native_dep not in dependencies:
                 dependencies.insert(0, native_dep)
         # Also add the toolchain targets (e.g. llvm-native) and sysroot targets if needed:
         if not explicit_dependencies_only:
             if include_toolchain_dependencies:
-                dependencies.extend(cls._xtarget.target_info_cls.toolchain_targets(cls._xtarget, config))
-            if include_sdk_dependencies and cls.needs_sysroot():
+                dependencies.extend(expected_build_arch.target_info_cls.toolchain_targets(expected_build_arch, config))
+            if include_sdk_dependencies and self.needs_sysroot():
                 # For A-for-B-rootfs targets the sysroot should use B targets,
                 # not A-for-B-rootfs.
-                for dep_name in cls._xtarget.target_info_cls.base_sysroot_targets(cls._xtarget, config):
+                for dep_name in expected_build_arch.target_info_cls.base_sysroot_targets(expected_build_arch, config):
                     try:
                         dep_target = target_manager.get_target(
                             dep_name,
                             arch_for_unqualified_targets=expected_build_arch.get_rootfs_target(),
                             config=config,
-                            caller=cls.target,
+                            caller=self.target,
                         )
                         dependencies.append(dep_target.name)
                     except KeyError:
@@ -544,7 +542,7 @@ class SimpleProjectBase(AbstractProject, ABC):
                             "Could not find sysroot target '",
                             dep_name,
                             "' for ",
-                            cls.__name__,
+                            self.__class__.__name__,
                             sep="",
                             pretend=config.pretend,
                             fatal_when_pretending=True,
@@ -557,14 +555,14 @@ class SimpleProjectBase(AbstractProject, ABC):
                     dep_name,
                     arch_for_unqualified_targets=expected_build_arch,
                     config=config,
-                    caller=cls.target,
+                    caller=self.target,
                 )
             except KeyError:
                 fatal_error(
                     "Could not find target '",
                     dep_name,
                     "' for ",
-                    cls.__name__,
+                    self.__class__.__name__,
                     sep="",
                     pretend=config.pretend,
                     fatal_when_pretending=True,
@@ -580,7 +578,7 @@ class SimpleProjectBase(AbstractProject, ABC):
                         # print("Overriding with", tgt.name)
                         break
             assert not isinstance(dep_target, MultiArchTargetAlias), (
-                "All targets should be fully resolved but got " + str(dep_target) + " in " + cls.__name__
+                "All targets should be fully resolved but got " + str(dep_target) + " in " + self.__class__.__name__
             )
             # Handle --include-dependencies when --skip-sdk/--no-include-toolchain-dependencies is passed
             if explicit_dependencies_only:
@@ -588,7 +586,7 @@ class SimpleProjectBase(AbstractProject, ABC):
             elif not include_sdk_dependencies and dep_target.project_class.is_sdk_target:
                 if config.verbose:
                     status_update(
-                        "Not adding ", cls.target, "dependency", dep_target.name, "since it is an SDK target."
+                        "Not adding ", self.target, "dependency", dep_target.name, "since it is an SDK target."
                     )
                 continue
             elif (
@@ -598,11 +596,11 @@ class SimpleProjectBase(AbstractProject, ABC):
             ):
                 if config.verbose:
                     status_update(
-                        "Not adding ", cls.target, "dependency", dep_target.name, "since it is a toolchain target."
+                        "Not adding ", self.target, "dependency", dep_target.name, "since it is a toolchain target."
                     )
                 continue
-            if dep_target.project_class is cls:
-                # assert False, "Found self as dependency:" + str(cls)
+            if dep_target.project_class is self.__class__ and dep_target.xtarget is expected_build_arch:
+                # assert False, "Found self as dependency:" + str(self)
                 continue
             yield dep_target
 
@@ -614,62 +612,63 @@ class SimpleProjectBase(AbstractProject, ABC):
             self.verbose_print(self, "is not exact instance of", class_type)
             return False
 
-    @classmethod
-    def recursive_dependencies(cls, config: CheriConfig) -> "list[Target]":
+    def recursive_dependencies(self, config: CheriConfig) -> "list[Target]":
         """
         Returns the list of recursive dependencies. If filtered is False this returns all dependencies, if True the
         result is filtered based on various parameters such as config.include_dependencies.
         """
-        with_toolchain_deps = config.include_toolchain_dependencies and not cls.skip_toolchain_dependencies
+        with_toolchain_deps = config.include_toolchain_dependencies and not self.skip_toolchain_dependencies
         with_sdk_deps = not config.skip_sdk
-        return cls._recursive_dependencies_impl(
+        return self._recursive_dependencies_impl(
             config,
-            include_dependencies=config.include_dependencies or cls.dependencies_must_be_built,
+            include_dependencies=config.include_dependencies or self.dependencies_must_be_built,
             include_toolchain_dependencies=with_toolchain_deps,
             include_sdk_dependencies=with_sdk_deps,
         )
 
-    @classmethod
     def _recursive_dependencies_impl(
-        cls,
+        self,
         config: CheriConfig,
         *,
         include_dependencies: bool,
         include_toolchain_dependencies: bool,
-        dependency_chain: "Optional[list[type[SimpleProject]]]" = None,
+        dependency_chain: "Optional[list[SimpleProjectBase]]" = None,
         include_sdk_dependencies: bool,
     ) -> "list[Target]":
-        assert cls._xtarget is not None, cls
+        assert self._xtarget is not None, self
         if not include_dependencies:
             return []
+        new_dependency_chain: list[SimpleProjectBase]
         if dependency_chain:
-            new_dependency_chain = [*dependency_chain, cls]
-            if cls in dependency_chain:
-                cycle = new_dependency_chain[new_dependency_chain.index(cls) :]
+            new_dependency_chain = [*dependency_chain, self]
+            if self in dependency_chain:
+                cycle = new_dependency_chain[new_dependency_chain.index(self) :]
                 fatal_error("Cyclic dependency found:", " -> ".join(map(lambda c: c.target, cycle)), pretend=False)
         else:
-            new_dependency_chain = [cls]
+            new_dependency_chain = [self]
         cache_lookup_args = (include_dependencies, include_toolchain_dependencies, include_sdk_dependencies)
         # noinspection PyProtectedMember
-        cached_result = config._cached_deps.get(cls.target, dict()).get(cache_lookup_args, None)
+        cached_result = config._cached_deps.get(self.target, dict()).get(cache_lookup_args, None)
         if cached_result is not None:
             return cached_result
         result = []
-        for target in cls._direct_dependencies(
+        for target in self._direct_dependencies(
             config,
             include_toolchain_dependencies=include_toolchain_dependencies,
             include_sdk_dependencies=include_sdk_dependencies,
-            explicit_dependencies_only=cls.direct_dependencies_only,
+            explicit_dependencies_only=self.direct_dependencies_only,
         ):
-            if config.should_skip_dependency(target.name, cls.target):
+            if config.should_skip_dependency(target.name, self.target):
                 continue
 
             if target not in result:
                 result.append(target)
-            if cls.direct_dependencies_only:
+            if self.direct_dependencies_only:
                 continue  # don't add recursive dependencies for e.g. "build-and-run"
             # now recursively add the other deps:
-            recursive_deps = target.project_class._recursive_dependencies_impl(
+            dep_project = target._get_or_create_project_no_setup(None, config, caller=None)
+            assert isinstance(dep_project, SimpleProjectBase)
+            recursive_deps = dep_project._recursive_dependencies_impl(
                 config,
                 include_dependencies=include_dependencies,
                 include_toolchain_dependencies=include_toolchain_dependencies,
@@ -681,21 +680,17 @@ class SimpleProjectBase(AbstractProject, ABC):
                     result.append(r)
         # save the result to avoid recomputing it lots of times
         # noinspection PyProtectedMember
-        config._cached_deps[cls.target][cache_lookup_args] = result
+        config._cached_deps[self.target][cache_lookup_args] = result
         return result
 
-    @classmethod
-    def cached_full_dependencies(cls) -> "list[Target]":
-        # look only in __dict__ to avoid parent class lookup
-        cached = typing.cast(Optional[list[Target]], cls.__dict__.get("_cached_full_deps", None))
-        if cached is None:
+    def cached_full_dependencies(self) -> "list[Target]":
+        if self._cached_full_deps is None:
             raise ValueError("cached_full_dependencies called before value was cached")
-        return cached
+        return self._cached_full_deps
 
-    @classmethod
-    def _cache_full_dependencies(cls, config, *, allow_already_cached=False) -> None:
-        assert allow_already_cached or cls.__dict__.get("_cached_full_deps", None) is None, "Already cached??"
-        cls._cached_full_deps = cls._recursive_dependencies_impl(
+    def _cache_full_dependencies(self, config, *, allow_already_cached=False) -> None:
+        assert allow_already_cached or self._cached_full_deps is None, "Already cached??"
+        self._cached_full_deps = self._recursive_dependencies_impl(
             config, include_dependencies=True, include_toolchain_dependencies=True, include_sdk_dependencies=True
         )
 
@@ -1749,11 +1744,6 @@ class SimpleProjectBase(AbstractProject, ABC):
         if self.config.verbose:
             print(*args, **kwargs)
 
-    @classmethod
-    def targets_reset(cls) -> None:
-        # For unit tests to get a fresh instance
-        cls._cached_full_deps = None
-
 
 # noinspection PyProtectedMember
 class ProjectSubclassDefinitionHook(ABCMeta):
@@ -1921,9 +1911,9 @@ class TargetAlias(SimpleProject):
     is_alias: bool = True
 
     def process(self) -> None:
-        dependencies = self.dependencies
-        if callable(self.dependencies):
-            dependencies = typing.cast("tuple[str, ...]", self.dependencies(self.config))
+        dependencies: Union[tuple[str, ...], Callable[[CheriConfig], tuple[str, ...]]] = self.dependencies
+        if not isinstance(dependencies, tuple):
+            dependencies = dependencies(self.config)
         assert any(True for _ in dependencies), "Expected non-empty dependencies for " + self.target
 
 

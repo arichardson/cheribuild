@@ -326,16 +326,15 @@ class LaunchCheriMicrokitQEMU(LaunchQEMUBase):
     _add_virtio_rng = False
     board = "qemu_virt_riscv64"
 
-    @classmethod
-    def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
+    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         result = tuple()
         result += ("cheri-microkit",)
-        if cls.get_crosscompile_target().is_hybrid_or_purecap_cheri([CPUArchitecture.RISCV64]):
+        if self.crosscompile_target.is_hybrid_or_purecap_cheri([CPUArchitecture.RISCV64]):
             result += ("cheri-alliance-llvm",)
             result += ("cheri-alliance-opensbi",)
             result += ("cheri-alliance-gdb-native",)
             result += ("cheri-alliance-qemu",)
-        elif cls.get_crosscompile_target().is_hybrid_or_purecap_cheri([CPUArchitecture.AARCH64]):
+        elif self.crosscompile_target.is_hybrid_or_purecap_cheri([CPUArchitecture.AARCH64]):
             result += ("morello-llvm-native",)
             result += ("gdb-native",)
             result += ("qemu",)

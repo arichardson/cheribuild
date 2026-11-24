@@ -53,9 +53,8 @@ class BuildMuslc(CrossCompileAutotoolsProject):
     _always_add_suffixed_targets = True
     default_install_dir = DefaultInstallDir.ROOTFS_LOCALBASE
 
-    @classmethod
-    def dependencies(cls, config) -> "tuple[str, ...]":
-        ti = typing.cast(type[LinuxTargetInfoBase], cls.get_crosscompile_target().target_info_cls)
+    def dependencies(self, config) -> "tuple[str, ...]":
+        ti = typing.cast(type[LinuxTargetInfoBase], self.crosscompile_target.target_info_cls)
         # Musl needs the kernel headers and the compiler-rt builtins
         return ti.kernel_target, ti.compiler_rt_target
 

@@ -180,15 +180,14 @@ class BuildQtWithConfigureScript(CrossCompileProject):
         else:
             return self.build_dir / "qt-host-tools"
 
-    @classmethod
-    def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
+    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         deps = list(super().dependencies(config))
-        rootfs_target = cls.get_crosscompile_target().get_rootfs_target()
+        rootfs_target = self.crosscompile_target.get_rootfs_target()
         deps.append(BuildSharedMimeInfo.get_target_name(rootfs_target))
         deps.append("sqlite")  # TODO: minimal should probably not include QtSql
-        if cls.minimal:
+        if self.minimal:
             return tuple(deps)
-        if cls.use_x11:
+        if self.use_x11:
             # The system X11 libraries might be too old, so add the cheribuild-provided ones as a dependency
             deps.extend(
                 [
@@ -209,14 +208,14 @@ class BuildQtWithConfigureScript(CrossCompileProject):
             )
         # Always use our patched image/sql libraries instead of the host ones:
         deps.extend(["libpng", "libjpeg-turbo"])
-        if not cls.get_crosscompile_target().is_native():
+        if not self.crosscompile_target.is_native():
             # We can only depend on fonts when installing to a rootfs, as those need to be installed to a directory
             # that is only writable by root.
             deps.extend([InstallDejaVuFonts.get_target_name(rootfs_target)])
         # For non-macOS we need additional libraries for GUI and openGL parts.
-        if not cls.get_crosscompile_target().target_info_cls.is_macos():
+        if not self.target_info.is_macos():
             deps.extend(["dbus", "fontconfig", "libinput"])
-            if cls.use_opengl:
+            if self.use_opengl:
                 deps.extend(["libglvnd", "libdrm"])
         return tuple(deps)
 
@@ -246,7 +245,7 @@ class BuildQtWithConfigureScript(CrossCompileProject):
     use_x11 = BoolConfigOption(
         "use-x11",
         default=ComputedDefaultValue(
-            function=lambda config, proj: not proj.get_crosscompile_target().target_info_cls.is_macos(),
+            function=lambda config, proj: not proj.crosscompile_target.target_info_cls.is_macos(),
             as_string="False if compiling for macOS, otherwise True",
         ),
         show_help=False,
@@ -456,12 +455,11 @@ class BuildQtBaseDev(CrossCompileCMakeProject):
         help="Don't build QtWidgets or QtSql, etc",
     )
 
-    @classmethod
-    def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
+    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         deps = list(super().dependencies(config))
-        rootfs_target = cls.get_crosscompile_target().get_rootfs_target()
+        rootfs_target = self.crosscompile_target.get_rootfs_target()
         deps.append(BuildSharedMimeInfo.get_target_name(rootfs_target))
-        if cls.gui:
+        if self.gui:
             # The system X11 libraries might be too old, so add the cheribuild-provided ones as a dependency
             deps.extend(
                 [
@@ -483,17 +481,17 @@ class BuildQtBaseDev(CrossCompileCMakeProject):
             )
         # Always use our patched image/sql libraries instead of the host ones:
         deps.extend(["libpng", "libjpeg-turbo"])
-        if not cls.get_crosscompile_target().is_native():
+        if not self.crosscompile_target.is_native():
             # We can only depend on fonts when installing to a rootfs, as those need to be installed to a directory
             # that is only writable by root.
             deps.extend([InstallDejaVuFonts.get_target_name(rootfs_target)])
-        if cls.use_opengl:
+        if self.use_opengl:
             deps.extend(["libglvnd", "libdrm"])
-        if cls.minimal:
+        if self.minimal:
             return tuple(deps)
         deps.append("sqlite")
         # For non-macOS we need additional libraries for GUI and openGL parts.
-        if not cls.get_crosscompile_target().target_info_cls.is_macos():
+        if not self.target_info.is_macos():
             deps.extend(["dbus", "fontconfig"])
         return tuple(deps)
 
@@ -1112,7 +1110,9 @@ class BuildQtWebkit(CrossCompileCMakeProject):
         if not self.compiling_for_host():
             # we need to find the installed Qt
             self.add_cmake_options(
-                Qt5_DIR=self.cross_sysroot_path / ("usr/local/" + self._xtarget.generic_arch_suffix) / "lib/cmake/Qt5",
+                Qt5_DIR=self.cross_sysroot_path
+                / ("usr/local/" + self.crosscompile_target.generic_arch_suffix)
+                / "lib/cmake/Qt5",
             )
             self.add_cmake_options(PNG_LIBRARIES="libqtlibpng.a")
             self.add_cmake_options(PNG_INCLUDE_DIRS=BuildQtBase.get_source_dir(self) / "src/3rdparty/libpng")

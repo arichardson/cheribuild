@@ -124,9 +124,8 @@ class BuildMtdev(CrossCompileAutotoolsProject):
     repository = GitRepository("http://bitmath.org/git/mtdev.git")
     _supported_architectures = CompilationTargets.ALL_FREEBSD_AND_CHERIBSD_TARGETS + CompilationTargets.ALL_NATIVE
 
-    @classmethod
-    def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
-        if cls.get_crosscompile_target().target_info_cls.is_freebsd():
+    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+        if self.target_info.is_freebsd():
             return (*super().dependencies(config), "linux-input-h")
         return super().dependencies(config)
 
@@ -162,10 +161,9 @@ class BuildLibInput(CrossCompileMesonProject):
         if self.target_info.is_linux():
             self.check_required_pkg_config("libudev", apt="libudev-dev")
 
-    @classmethod
-    def dependencies(cls, config) -> "tuple[str, ...]":
+    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         result = (*super().dependencies(config), "mtdev", "libevdev")
-        if cls.get_crosscompile_target().target_info_cls.is_freebsd():
+        if self.target_info.is_freebsd():
             result += ("libudev-devd", "epoll-shim")
         return result
 
@@ -301,10 +299,9 @@ class BuildWayland(CrossCompileMesonProject):
     # We need a native wayland-scanner during the build
     needs_native_build_for_crosscompile = True
 
-    @classmethod
-    def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
+    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         deps = super().dependencies(config)
-        target = cls.get_crosscompile_target()
+        target = self.crosscompile_target
         if not target.is_native() or target.target_info_cls.is_cheribsd():
             # For native (non-CheriBSD) builds we use the host libraries
             deps += ("libexpat", "libffi", "libxml2")

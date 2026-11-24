@@ -56,16 +56,14 @@ class BuildLLVMTestSuiteBase(BenchmarkMixin, CrossCompileCMakeProject):
         CompilationTargets.ALL_SUPPORTED_CHERIBSD_AND_HOST_TARGETS + CompilationTargets.ALL_PICOLIBC_TARGETS
     )
 
-    @classmethod
-    def dependencies(cls, config) -> "tuple[str, ...]":
-        return (cls.get_llvm_project(config).get_target_name(CompilationTargets.NATIVE_NON_PURECAP),)
+    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+        return (self.get_llvm_project(config).get_target_name(CompilationTargets.NATIVE_NON_PURECAP),)
 
-    @classmethod
-    def get_llvm_project(cls, config: CheriConfig) -> "type[BuildLLVMInterface]":
-        target_info = cls.get_crosscompile_target().target_info_cls
+    def get_llvm_project(self, config: CheriConfig) -> "type[BuildLLVMInterface]":
+        target_info = self.crosscompile_target.target_info_cls
         if issubclass(target_info, FreeBSDTargetInfo):
             # noinspection PyProtectedMember
-            return target_info._get_compiler_project(config, cls.get_crosscompile_target())
+            return target_info._get_compiler_project(config, self.crosscompile_target)
         else:
             return BuildCheriLLVM
 

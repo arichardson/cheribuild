@@ -65,11 +65,10 @@ class BuildGDBBase(CrossCompileAutotoolsProject):
     _default_architecture = CompilationTargets.NATIVE
     prefer_full_lto_over_thin_lto = True
 
-    @classmethod
-    def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
+    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         deps = super().dependencies(config)
         # For the native and native-hybrid builds gmp must be installed via ports.
-        if not cls.get_crosscompile_target().is_native():
+        if not self.crosscompile_target.is_native():
             deps += ("gmp", "mpfr")
         return deps
 

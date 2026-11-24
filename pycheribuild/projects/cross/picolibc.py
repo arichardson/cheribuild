@@ -44,9 +44,8 @@ class BuildPicoLibc(CrossCompileMesonProject):
     # ld.lld: error: -r and --gdb-index may not be used together
     add_gdb_index = False
 
-    @classmethod
-    def dependencies(cls, config) -> "tuple[str, ...]":
-        if cls._xtarget and cls._xtarget.is_native():
+    def dependencies(self, config) -> "tuple[str, ...]":
+        if self.crosscompile_target.is_native():
             return tuple()
         return ("compiler-rt-builtins",)
 

@@ -36,8 +36,7 @@ class MockProject(Project):
         assert self.install_dir == self.expected_install
         self.source_dir.mkdir(parents=True)
 
-    @classmethod
-    def cached_full_dependencies(cls):
+    def cached_full_dependencies(self):
         return []
 
     def _delete_directories(self, *dirs):

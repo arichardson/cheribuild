@@ -88,7 +88,6 @@ class Target:
         # libunwind-native path)
         if self.__project is None:
             self.__project = self.create_project(config)
-            self.cache_dependencies(config)
         assert self.__project is not None
         return self.__project
 
@@ -102,6 +101,7 @@ class Target:
         project = self._get_or_create_project_no_setup(cross_target, config, caller)
         self._check_system_deps(config, project)
         if not project._setup_called:
+            self.cache_dependencies(config)
             project.setup()
             assert project._setup_called, f"{self._project_class}: forgot to call super().setup()?"
         if not project._setup_late_called:
@@ -110,12 +110,18 @@ class Target:
         return project
 
     def get_dependencies(self, config: CheriConfig) -> "list[Target]":
-        # Due to cyclic imports + forward declarations we need to silence a bad-return-type error here
-        return self.project_class.recursive_dependencies(config)
+        return self._get_or_create_project_no_setup(None, config, None).recursive_dependencies(config)
 
     # noinspection PyProtectedMember
     def cache_dependencies(self, config: CheriConfig) -> None:
-        self.project_class._cache_full_dependencies(config, allow_already_cached=True)
+        self._get_or_create_project_no_setup(None, config, None)._cache_full_dependencies(
+            config, allow_already_cached=True
+        )
+
+    def cached_dependencies(self) -> "list[Target]":
+        if self.__project is None:
+            raise ValueError("cached_full_dependencies called before value was cached")
+        return self.__project.cached_full_dependencies()
 
     def _check_system_deps(self, config: CheriConfig, project: "AbstractProject"):
         if project._system_deps_checked:
@@ -190,17 +196,16 @@ class Target:
         self._tests_have_run = False
         self.__project = None
         self._creating_project = False
-        self._project_class.targets_reset()
 
     def should_run_before(self, other: "Target"):
         # if this target is one of the dependencies order it before
-        other_deps = other.project_class.cached_full_dependencies()
+        other_deps = other.cached_dependencies()
         # print("other deps:", other_deps)
         if self in other_deps:
             # print(self, "is in", other, "deps -> is less")
             return True
         # and if it is the other way around we are not less
-        self_deps = self.project_class.cached_full_dependencies()
+        self_deps = self.cached_dependencies()
         if other in self_deps:
             # print(other, "is in", self, "deps -> is greater")
             return False
@@ -488,7 +493,7 @@ class TargetManager:
         adj: dict[Target, list[Target]] = {node: [] for node in targets}
 
         for node in targets:
-            for dep in node.project_class.cached_full_dependencies():
+            for dep in node.cached_dependencies():
                 if dep in adj:
                     adj[dep].append(node)
                     in_degree[node] += 1
@@ -575,12 +580,13 @@ class TargetManager:
         return self.get_target(target_name, config=config, caller="cmdline parsing")
 
     def get_all_chosen_targets(self, config) -> "list[Target]":
+        Target.instantiating_targets_should_warn = False  # Fine to instantiate Project() now
         # check that all target dependencies are correct:
         if os.getenv("CHERIBUILD_DEBUG"):
             for t in self._all_targets.values():
                 if isinstance(t, MultiArchTargetAlias):
                     continue
-                for dep in t.project_class.all_dependency_names(config):
+                for dep in t._get_or_create_project_no_setup(None, config, None).all_dependency_names(config):
                     if dep not in self._all_targets:
                         sys.exit("Invalid dependency " + dep + " for " + t.project_class.__name__)
         # targetsSorted = sorted(self._all_targets.values())
@@ -595,8 +601,6 @@ class TargetManager:
             disabled = self.target_disabled_reason(target, config)
             if disabled is not None:
                 sys.exit(coloured(AnsiColour.red, disabled))
-        # now that the chosen targets have been resolved run them
-        Target.instantiating_targets_should_warn = False  # Fine to instantiate Project() now
         return chosen_targets
 
     def reset(self) -> None:

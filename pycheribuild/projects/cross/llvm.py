@@ -587,16 +587,12 @@ class BuildLLVMMonoRepoBase(BuildLLVMBase, BuildLLVMInterface):
         class MockProject(SimpleProjectBase):
             _needs_sysroot = True
 
-            def __init__(self, config, _target: CrossCompileTarget):
-                self._xtarget = _target
-                super().__init__(config, crosscompile_target=_target)
-
             def process(self):
                 raise NotImplementedError()
 
         prefix += target.build_suffix(self.config, include_os=False)
         # Instantiate the target_info using the mock project:
-        tgt_info = target.target_info_cls(target, MockProject(self.config, target))
+        tgt_info = target.target_info_cls(target, MockProject(self.config, crosscompile_target=target))
         assert isinstance(tgt_info, FreeBSDTargetInfo)
         # We only want the compiler flags, don't check whether required files exist
         flags = tgt_info.get_essential_compiler_and_linker_flags(perform_sanity_checks=False, default_flags_only=True)

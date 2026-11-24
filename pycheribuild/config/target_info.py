@@ -194,7 +194,7 @@ class AbstractProject(FileSystemUtils, metaclass=ABCMeta):
     def __init__(self, config: CheriConfig, *, crosscompile_target: "CrossCompileTarget") -> None:
         super().__init__(config)
         self.crosscompile_target = crosscompile_target
-        assert self._xtarget == crosscompile_target, "Failed to update all callers?"
+        assert self._xtarget in (None, crosscompile_target), "Failed to update all callers?"
         self._init_called = False
         self._setup_called = False
         self._setup_late_called = False
@@ -210,12 +210,11 @@ class AbstractProject(FileSystemUtils, metaclass=ABCMeta):
         if not self.config.quiet:
             status_update(*args, **kwargs)
 
-    @classmethod
-    def needs_sysroot(cls) -> "bool":
+    def needs_sysroot(self) -> bool:
         # All cross-compiled projects need a sysroot (but generally not native ones)
-        if cls._needs_sysroot is not None:
-            return cls._needs_sysroot
-        return not cls.get_crosscompile_target().is_native()
+        if self._needs_sysroot is not None:
+            return self._needs_sysroot
+        return not self.crosscompile_target.is_native()
 
     @typing.final
     @classmethod
@@ -275,25 +274,17 @@ class AbstractProject(FileSystemUtils, metaclass=ABCMeta):
     @abstractmethod
     def get_target_name(cls, arch: "Optional[CrossCompileTarget]" = None) -> str: ...
 
-    @classmethod
     @abstractmethod
-    def recursive_dependencies(cls, config: CheriConfig) -> list: ...
+    def recursive_dependencies(self, config: CheriConfig) -> list: ...
 
-    @classmethod
     @abstractmethod
-    def cached_full_dependencies(cls) -> list: ...
+    def cached_full_dependencies(self) -> list: ...
 
-    @classmethod
     @abstractmethod
-    def targets_reset(cls) -> None: ...
+    def all_dependency_names(self, config: CheriConfig) -> "list[str]": ...
 
-    @classmethod
     @abstractmethod
-    def all_dependency_names(cls, config: CheriConfig) -> "list[str]": ...
-
-    @classmethod
-    @abstractmethod
-    def _cache_full_dependencies(cls, config, *, allow_already_cached=False) -> None: ...
+    def _cache_full_dependencies(self, config, *, allow_already_cached=False) -> None: ...
 
     # The main API that needs to be implemented:
     @classmethod

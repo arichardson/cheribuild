@@ -154,10 +154,9 @@ class BuildCompilerRtBuiltins(CrossCompileCMakeProject):
             return DefaultInstallDir.ROOTFS_LOCALBASE
         return DefaultInstallDir.IN_BUILD_DIRECTORY
 
-    @classmethod
-    def dependencies(cls, config) -> "tuple[str, ...]":
+    def dependencies(self, config) -> "tuple[str, ...]":
         result = super().dependencies(config)
-        xtarget = cls.get_crosscompile_target()
+        xtarget = self.crosscompile_target
         if xtarget.target_info_cls.is_linux() and not xtarget.is_native():
             # The builtins for Linux need C library and kernel headers available.
             ti = typing.cast(type[LinuxTargetInfoBase], xtarget.target_info_cls)

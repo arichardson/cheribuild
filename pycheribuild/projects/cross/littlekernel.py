@@ -59,13 +59,11 @@ class BuildLittleKernel(CrossCompileMakefileProject):
     include_os_in_target_suffix = False  # Avoid adding -baremetal
     use_mmu = BoolConfigOption("use-mmu", help="Compile with MMU support", default=False)
 
-    @classmethod
-    def needs_compiler_rt(cls):
-        return cls.get_crosscompile_target().cpu_architecture.is_32bit()
+    def needs_compiler_rt(self) -> bool:
+        return self.crosscompile_target.cpu_architecture.is_32bit()
 
-    @classmethod
-    def dependencies(cls, _) -> "tuple[str, ...]":
-        return ("compiler-rt-builtins",) if cls.needs_compiler_rt() else tuple()
+    def dependencies(self, config) -> "tuple[str, ...]":
+        return ("compiler-rt-builtins",) if self.needs_compiler_rt() else tuple()
 
     @property
     def build_dir_suffix(self):

@@ -28,7 +28,7 @@
 import subprocess
 import sys
 
-from .crosscompileproject import CompilationTargets, CrossCompileMesonProject, GitRepository
+from .crosscompileproject import CheriConfig, CompilationTargets, CrossCompileMesonProject, GitRepository
 from ...utils import InstallInstructions
 
 
@@ -89,12 +89,11 @@ class BuildMesa(CrossCompileMesonProject):
     include_x11 = True
     include_wayland = True
 
-    @classmethod
-    def dependencies(cls, config) -> "tuple[str, ...]":
+    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         result = (*super().dependencies(config), "libdrm", "libglvnd")
-        if cls.include_wayland:
+        if self.include_wayland:
             result += ("wayland", "wayland-protocols")
-        if cls.include_x11:
+        if self.include_x11:
             result += ("libx11", "libxshmfence", "libxxf86vm", "libxrandr", "libxfixes")
         return result
 

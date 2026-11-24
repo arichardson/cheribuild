@@ -271,9 +271,10 @@ class LaunchQEMUBase(SimpleProject):
             self.crosscompile_target, self, prefer_opensbi_payload=self.use_opensbi_payload
         )
 
-    @classmethod
-    def get_chosen_qemu(cls, config: CheriConfig) -> ChosenQEMU:
-        xtarget = cls.get_crosscompile_target()
+    @cached_property
+    def chosen_qemu(self) -> ChosenQEMU:
+        config = self.config
+        xtarget = self.crosscompile_target
         can_provide_src_via_smb = False
         supported_qemu_classes = []
         if xtarget.is_mips(include_purecap=True):
@@ -308,33 +309,33 @@ class LaunchQEMUBase(SimpleProject):
         else:
             assert False, "Unknown target " + str(xtarget)
 
-        if cls.use_qemu == QEMUType.CUSTOM:
+        if self.use_qemu == QEMUType.CUSTOM:
             # Only CHERI QEMU supports more than one SMB share; conservatively guess what kind of QEMU this is
             can_provide_src_via_smb = xtarget.is_hybrid_or_purecap_cheri()
-            if not cls.custom_qemu_path:
+            if not self.custom_qemu_path:
                 fatal_error(
-                    "Must specify path to custom QEMU with --" + cls.target + "/custom-qemu-path",
+                    "Must specify path to custom QEMU with --" + self.target + "/custom-qemu-path",
                     pretend=config.pretend,
                 )
                 qemu_binary = Path("/no/custom/path/to/qemu")
             else:
-                qemu_binary = Path(cls.custom_qemu_path)
+                qemu_binary = Path(self.custom_qemu_path)
             if not qemu_binary.is_file():
-                fatal_error("Custom QEMU", cls.custom_qemu_path, "is not a file", pretend=config.pretend)
+                fatal_error("Custom QEMU", self.custom_qemu_path, "is not a file", pretend=config.pretend)
             qemu_class = None
         else:
-            if cls.use_qemu == QEMUType.DEFAULT:
+            if self.use_qemu == QEMUType.DEFAULT:
                 qemu_class = supported_qemu_classes[0]
                 qemu_binary = None
-            elif cls.use_qemu in (QEMUType.CHERI, QEMUType.UPSTREAM):
+            elif self.use_qemu in (QEMUType.CHERI, QEMUType.UPSTREAM):
                 qemu_class = {
                     QEMUType.CHERI: BuildQEMU,
                     QEMUType.UPSTREAM: BuildUpstreamQEMU,
-                }[cls.use_qemu]
+                }[self.use_qemu]
                 if qemu_class not in supported_qemu_classes:
                     fatal_error(
                         "Cannot use",
-                        cls.use_qemu.value,
+                        self.use_qemu.value,
                         "QEMU with target",
                         xtarget.generic_target_suffix,
                         pretend=config.pretend,
@@ -344,7 +345,7 @@ class LaunchQEMUBase(SimpleProject):
                 else:
                     qemu_binary = None
             else:
-                assert cls.use_qemu == QEMUType.SYSTEM, "Unknown use_qemu " + str(cls.use_qemu)
+                assert self.use_qemu == QEMUType.SYSTEM, "Unknown use_qemu " + str(self.use_qemu)
                 qemu_class = None
                 qemu_binary = None
 
@@ -364,13 +365,8 @@ class LaunchQEMUBase(SimpleProject):
 
         return ChosenQEMU(qemu_class, qemu_binary, can_provide_src_via_smb)
 
-    @cached_property
-    def chosen_qemu(self) -> ChosenQEMU:
-        return self.get_chosen_qemu(self.config)
-
-    @classmethod
-    def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
-        chosen_qemu = cls.get_chosen_qemu(config)
+    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+        chosen_qemu = self.chosen_qemu
         if chosen_qemu.cls:
             return (chosen_qemu.cls.target,)
         return tuple()
@@ -833,14 +829,13 @@ class _RunMultiArchFreeBSDImage(AbstractLaunchFreeBSD):
     _disk_image_class: "Optional[type[BuildDiskImageBase]]" = None
     kyua_test_files = ("/usr/tests/Kyuafile",)
 
-    @classmethod
-    def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
-        xtarget = cls.get_crosscompile_target()
+    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+        xtarget = self.crosscompile_target
         result = super().dependencies(config)
-        if cls._freebsd_class is not None:
-            result += (cls._freebsd_class.get_target_name(xtarget),)
-        if cls._disk_image_class is not None:
-            result += (cls._disk_image_class.get_target_name(xtarget),)
+        if self._freebsd_class is not None:
+            result += (self._freebsd_class.get_target_name(xtarget),)
+        if self._disk_image_class is not None:
+            result += (self._disk_image_class.get_target_name(xtarget),)
         return result
 
     def __init__(self, *args, **kwargs):
@@ -884,12 +879,11 @@ class LaunchCheriBSD(_RunMultiArchFreeBSDImage):
             add_to_port += 1
         return get_default_ssh_forwarding_port(add_to_port)
 
-    @classmethod
-    def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
+    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         result = super().dependencies(config)
         # RISCV needs OpenSBI/BBL to run:
         # Note: QEMU 4.2+ embeds opensbi, for CHERI, we have to use BBL (for now):
-        xtarget = cls.get_crosscompile_target()
+        xtarget = self.crosscompile_target
         if xtarget.is_hybrid_or_purecap_cheri([CPUArchitecture.RISCV64]):
             if xtarget.is_riscv_y():
                 bios_target = "cheri-alliance-opensbi-baremetal-riscv64y-purecap"

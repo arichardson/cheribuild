@@ -74,8 +74,7 @@ class BuildCurrent_Directory(CurrentDirectoryMixin, CrossCompileSimpleProject): 
     dependencies_must_be_built = True
     direct_dependencies_only = True
 
-    @classmethod
-    def dependencies(cls, _) -> "tuple[str, ...]":
+    def dependencies(self, _) -> "tuple[str, ...]":
         classes = [
             BuildCurrent_Directory_Autotools,
             BuildCurrent_Directory_CMake,

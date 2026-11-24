@@ -337,9 +337,11 @@ def real_main() -> None:
             direct_deps = dict()
             for target in chosen_targets:
                 # noinspection PyProtectedMember
+                project = target._get_or_create_project_no_setup(None, cheri_config, caller=None)
+                assert isinstance(project, SimpleProject)
                 direct_deps[target.name] = [
                     t.name
-                    for t in target.project_class._direct_dependencies(
+                    for t in project._direct_dependencies(
                         cheri_config,
                         include_sdk_dependencies=True,
                         include_toolchain_dependencies=True,

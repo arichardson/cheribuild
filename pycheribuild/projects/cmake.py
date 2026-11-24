@@ -71,9 +71,8 @@ class BuildCMake(AutotoolsProject):
     _verbose_make_uses_v_eq_1 = False  # Not using GNU make, can't pass V=1 on the command line
     add_host_target_build_config_options = False
 
-    @classmethod
-    def dependencies(cls, _: CheriConfig) -> "tuple[str, ...]":
-        if cls.get_crosscompile_target().is_cheri_purecap():
+    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+        if self.crosscompile_target.is_cheri_purecap():
             return ("libuv",)
         return tuple()
 
