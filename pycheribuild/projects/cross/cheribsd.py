@@ -574,7 +574,6 @@ class BuildFreeBSDBase(Project):
     universe_target: bool = False
     # Define the command line arguments here to make type checkers happy.
     minimal: "ClassVar[bool]"
-    build_tests: "ClassVar[bool]"
     extra_make_args: "ClassVar[list[str]]"
     extra_make_env: "ClassVar[list[str]]"
 
