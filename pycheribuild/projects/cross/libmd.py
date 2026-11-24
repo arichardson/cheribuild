@@ -26,17 +26,13 @@
 
 from .crosscompileproject import CrossCompileAutotoolsProject, DefaultInstallDir, GitRepository, MakeCommandKind
 from ...config.compilation_targets import CompilationTargets
-from ...utils import classproperty
 
 
 class BuildLibmd(CrossCompileAutotoolsProject):
     _supported_architectures = CompilationTargets.ALL_CHERI_AND_MORELLO_LINUX_TARGETS
     make_kind = MakeCommandKind.GnuMake
     repository = GitRepository("https://git.hadrons.org/git/libmd.git")
-
-    @classproperty
-    def default_install_dir(self):
-        return DefaultInstallDir.ROOTFS_LOCALBASE
+    default_install_dir = DefaultInstallDir.ROOTFS_LOCALBASE
 
     def configure(self, **kwargs):
         self.run_cmd(self.source_dir / "autogen", cwd=self.source_dir)

@@ -36,7 +36,6 @@ from ..project import (
     MakeCommandKind,
 )
 from ...config.compilation_targets import CompilationTargets
-from ...utils import classproperty
 
 
 class BuildLTP(CrossCompileAutotoolsProject):
@@ -49,10 +48,7 @@ class BuildLTP(CrossCompileAutotoolsProject):
         CompilationTargets.UPSTREAM_LINUX_AARCH64,
     )
     make_kind = MakeCommandKind.GnuMake
-
-    @classproperty
-    def default_install_dir(self):
-        return DefaultInstallDir.ROOTFS_LOCALBASE
+    default_install_dir = DefaultInstallDir.ROOTFS_LOCALBASE
 
     def configure(self) -> None:
         pass

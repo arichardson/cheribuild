@@ -38,7 +38,6 @@ from ..project import (
 )
 from ...config.compilation_targets import CompilationTargets
 from ...config.target_info import CPUArchitecture
-from ...utils import classproperty
 
 
 class BuildBusyBox(CrossCompileAutotoolsProject):
@@ -51,10 +50,7 @@ class BuildBusyBox(CrossCompileAutotoolsProject):
     init_hostname = "cheribuild-linux"
     init_welcome_message = "Welcome to Linux (busybox)!"
     init_prompt = "Linux"
-
-    @classproperty
-    def default_install_dir(self):
-        return DefaultInstallDir.ROOTFS_LOCALBASE
+    default_install_dir = DefaultInstallDir.ROOTFS_LOCALBASE
 
     def setup(self) -> None:
         super().setup()

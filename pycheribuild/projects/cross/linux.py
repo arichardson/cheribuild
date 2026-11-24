@@ -45,7 +45,7 @@ from ...config.chericonfig import CheriConfig
 from ...config.compilation_targets import CompilationTargets, LinuxGccTargetInfo
 from ...config.target_info import CPUArchitecture
 from ...processutils import get_compiler_info
-from ...utils import OSInfo, classproperty
+from ...utils import OSInfo
 
 
 class BuildLinux(CrossCompileAutotoolsProject):
@@ -62,10 +62,7 @@ class BuildLinux(CrossCompileAutotoolsProject):
     _always_add_suffixed_targets = True
     include_os_in_target_suffix = False  # Avoid adding -linux- as we are building linux-kernel here
     make_kind = MakeCommandKind.GnuMake
-
-    @classproperty
-    def default_install_dir(self):
-        return DefaultInstallDir.ROOTFS_LOCALBASE
+    default_install_dir = DefaultInstallDir.ROOTFS_LOCALBASE
 
     def check_system_dependencies(self) -> None:
         super().check_system_dependencies()

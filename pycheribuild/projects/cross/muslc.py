@@ -40,7 +40,6 @@ from ..project import (
 from ..repository import ReuseOtherProjectRepository
 from ...config.compilation_targets import CompilationTargets, LinuxTargetInfoBase
 from ...config.target_info import CPUArchitecture
-from ...utils import classproperty
 
 
 class BuildMuslc(CrossCompileAutotoolsProject):
@@ -52,16 +51,13 @@ class BuildMuslc(CrossCompileAutotoolsProject):
 
     make_kind = MakeCommandKind.GnuMake
     _always_add_suffixed_targets = True
+    default_install_dir = DefaultInstallDir.ROOTFS_LOCALBASE
 
     @classmethod
     def dependencies(cls, config) -> "tuple[str, ...]":
         ti = typing.cast(type[LinuxTargetInfoBase], cls.get_crosscompile_target().target_info_cls)
         # Musl needs the kernel headers and the compiler-rt builtins
         return ti.kernel_target, ti.compiler_rt_target
-
-    @classproperty
-    def default_install_dir(self):
-        return DefaultInstallDir.ROOTFS_LOCALBASE
 
     @property
     def muslc_target(self) -> str:

@@ -38,6 +38,7 @@ from .crosscompileproject import (
     CheriConfig,
     CompilationTargets,
     CrossCompileCMakeProject,
+    CrossCompileTarget,
     DefaultInstallDir,
     GitRepository,
 )
@@ -56,7 +57,7 @@ from ..simple_project import (
 from ...colour import AnsiColour, coloured
 from ...config.chericonfig import BuildType
 from ...ssh_utils import generate_ssh_config_file_for_qemu, ssh_host_accessible_uncached
-from ...utils import OSInfo, classproperty
+from ...utils import OSInfo
 
 
 # A base class to set the default installation directory
@@ -361,8 +362,16 @@ class _BuildLlvmRuntimes(CrossCompileCMakeProject):
     native_install_dir = DefaultInstallDir.IN_BUILD_DIRECTORY
     cross_install_dir = DefaultInstallDir.IN_BUILD_DIRECTORY
 
-    # The following have to be set in subclasses
-    llvm_project: "typing.ClassVar[type[BuildLLVMMonoRepoBase]]"
+    llvm_project: "typing.ClassVar[type[BuildLLVMMonoRepoBase]]" = BuildCheriLLVM
+    repository = ReuseOtherProjectDefaultTargetRepository(llvm_project, subdirectory="runtimes", do_update=True)
+
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        if "repository" not in cls.__dict__ and cls.llvm_project is not _BuildLlvmRuntimes.llvm_project:
+            cls.repository = ReuseOtherProjectDefaultTargetRepository(
+                cls.llvm_project, subdirectory="runtimes", do_update=True
+            )
+
     # TODO: add compiler-rt
     _enabled_runtimes: "typing.ClassVar[tuple[str, ...]]" = ("libunwind", "libcxxabi", "libcxx")
 
@@ -377,10 +386,6 @@ class _BuildLlvmRuntimes(CrossCompileCMakeProject):
             *super().dependencies(config),
             cls.llvm_project.get_class_for_target(CompilationTargets.NATIVE_NON_PURECAP).target,
         )
-
-    @classproperty
-    def repository(self):
-        return ReuseOtherProjectDefaultTargetRepository(self.llvm_project, subdirectory="runtimes", do_update=True)
 
     def _llvm_project_install_dir(self):
         return self.llvm_project.get_install_dir(self, cross_target=CompilationTargets.NATIVE_NON_PURECAP)
@@ -747,7 +752,6 @@ class _UpstreamLLVMMixin(_BuildLlvmRuntimes if typing.TYPE_CHECKING else object)
 
 class BuildLibunwind(_BuildLlvmRuntimes):
     target = "libunwind"
-    llvm_project = BuildCheriLLVM
     _supported_architectures = (
         CompilationTargets.ALL_SUPPORTED_CHERIBSD_AND_BAREMETAL_AND_HOST_TARGETS
         + CompilationTargets.ALL_SUPPORTED_FREEBSD_TARGETS
@@ -771,7 +775,6 @@ class BuildUpstreamLibunwindWithHostCompiler(_HostCompilerMixin, BuildUpstreamLi
 
 class BuildCompilerRtRuntimesBuild(_BuildLlvmRuntimes):
     target = "compiler-rt-runtimes-build"
-    llvm_project = BuildCheriLLVM
     _supported_architectures = CompilationTargets.ALL_SUPPORTED_CHERIBSD_AND_BAREMETAL_AND_HOST_TARGETS
     _default_architecture = CompilationTargets.NATIVE
     default_build_type = BuildType.DEBUG
@@ -792,7 +795,6 @@ class BuildUpstreamCompilerRtRuntimesBuildWithHostCompiler(_HostCompilerMixin, B
 
 class BuildLlvmLibs(_BuildLlvmRuntimes):
     target = "llvm-libs"
-    llvm_project = BuildCheriLLVM
     _supported_architectures = (
         *CompilationTargets.ALL_SUPPORTED_CHERIBSD_AND_HOST_TARGETS,
         *CompilationTargets.ALL_PICOLIBC_TARGETS,
@@ -801,12 +803,12 @@ class BuildLlvmLibs(_BuildLlvmRuntimes):
     _default_architecture = CompilationTargets.NATIVE
     default_build_type = BuildType.DEBUG
 
-    @classproperty
-    def cross_install_dir(self):
+    @classmethod
+    def _get_default_install_dir_kind(cls, xtarget: Optional[CrossCompileTarget]) -> DefaultInstallDir:
         # For picolibc, we do actually want to install to the sysroot as this target provides the C++ standard library.
-        if self._xtarget in CompilationTargets.ALL_PICOLIBC_TARGETS:
+        if xtarget in CompilationTargets.ALL_PICOLIBC_TARGETS:
             return DefaultInstallDir.ROOTFS_LOCALBASE
-        return super().cross_install_dir
+        return super()._get_default_install_dir_kind(xtarget)
 
 
 class BuildLlvmLibsWithHostCompiler(_HostCompilerMixin, BuildLlvmLibs):

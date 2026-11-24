@@ -812,7 +812,7 @@ def _get_native_targets():
 def test_no_dependencies_in_build_dir(config: CheriConfig, native_target: Target):
     # Ensure that native targets do not depend on other targets that do not install their libraries, etc.
     assert native_target.xtarget.is_native()
-    proj = native_target.get_or_create_project(native_target.xtarget, config, caller=None)
+    proj = native_target._get_or_create_project_no_setup(native_target.xtarget, config, caller=None)
     if not isinstance(proj, Project):
         assert isinstance(proj, SimpleProject)
         # SimpleProject, so also not installed -> we can ignore this target
@@ -828,9 +828,9 @@ def test_no_dependencies_in_build_dir(config: CheriConfig, native_target: Target
             arch_for_unqualified_targets=native_target.xtarget,
             config=config,
             caller="test",
-        ).project_class
-        assert issubclass(dep_project, SimpleProject)
-        if not issubclass(dep_project, Project):
+        )._get_or_create_project_no_setup(None, config, caller=proj)
+        assert isinstance(dep_project, SimpleProject)
+        if not isinstance(dep_project, Project):
             continue
         assert dep_project.get_default_install_dir_kind() != DefaultInstallDir.IN_BUILD_DIRECTORY, (
             f"{proj.target} depends on {dep_project.target} which is installed to the build dir!"

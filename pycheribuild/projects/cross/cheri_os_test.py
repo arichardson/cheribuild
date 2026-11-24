@@ -34,7 +34,6 @@ from .crosscompileproject import (
     MakeCommandKind,
 )
 from ...config.compilation_targets import CompilationTargets
-from ...utils import classproperty
 
 
 class BuildCheriOSTestBmake(CrossCompileMakefileProject):
@@ -44,10 +43,7 @@ class BuildCheriOSTestBmake(CrossCompileMakefileProject):
     target = "cheri-os-test-bmake"
     make_kind = MakeCommandKind.BsdMake
     repository = GitRepository("https://github.com/CTSRD-CHERI/cheri-os-test.git", default_branch="preview")
-
-    @classproperty
-    def default_install_dir(self):
-        return DefaultInstallDir.ROOTFS_LOCALBASE
+    default_install_dir = DefaultInstallDir.ROOTFS_LOCALBASE
 
     @classmethod
     def dependencies(cls, config) -> "tuple[str, ...]":

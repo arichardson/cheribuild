@@ -27,7 +27,6 @@
 from .crosscompileproject import CrossCompileAutotoolsProject, DefaultInstallDir, GitRepository, MakeCommandKind
 from .libbsd import BuildLibbsd
 from ...config.compilation_targets import CompilationTargets
-from ...utils import classproperty
 
 
 class BuildLibxo(CrossCompileAutotoolsProject):
@@ -40,10 +39,7 @@ class BuildLibxo(CrossCompileAutotoolsProject):
         # temporary workaround, stay with the preceding version.
         force_tag="1.7.5",
     )
-
-    @classproperty
-    def default_install_dir(self):
-        return DefaultInstallDir.ROOTFS_LOCALBASE
+    default_install_dir = DefaultInstallDir.ROOTFS_LOCALBASE
 
     @classmethod
     def dependencies(cls, config) -> "tuple[str, ...]":

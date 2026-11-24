@@ -383,10 +383,10 @@ def _default_install_dir_handler(_: CheriConfig, project: "Project") -> Path:
     return project.target_info.default_install_dir(project.get_default_install_dir_kind())
 
 
-def _default_install_dir_str(project: "type[Project]") -> str:
-    install_dir = project.get_default_install_dir_kind()
-    assert install_dir is not None
-    return str(install_dir.value)
+def _default_install_dir_str(project: "type[Project]", xtarget: Optional[CrossCompileTarget] = None) -> str:
+    if xtarget is None:
+        xtarget = project._xtarget or project.default_architecture()
+    return str(project._get_default_install_dir_kind(xtarget).value)
 
 
 def _default_source_dir(config: CheriConfig, project: "Project", subdir: Path = Path()) -> "Path":
@@ -518,17 +518,18 @@ class Project(SimpleProject):
         return False
 
     @classmethod
-    def get_default_install_dir_kind(cls) -> DefaultInstallDir:
-        xtarget = cls.get_crosscompile_target()
+    def _get_default_install_dir_kind(cls, xtarget: Optional[CrossCompileTarget]) -> DefaultInstallDir:
         if cls.default_install_dir is not None:
             install_dir = cls.default_install_dir
         else:
-            install_dir = cls.native_install_dir if xtarget.is_native() else cls.cross_install_dir
+            install_dir = (
+                cls.native_install_dir if (xtarget is not None and xtarget.is_native()) else cls.cross_install_dir
+            )
         if install_dir is None and cls._default_install_dir_fn is Project._default_install_dir_fn:
             raise RuntimeError(
                 "native_install_dir/cross_install_dir/_default_install_dir_fn not specified for " + cls.target
             )
-        if install_dir == DefaultInstallDir.SYSROOT_FOR_BAREMETAL_ROOTFS_OTHERWISE:
+        if install_dir == DefaultInstallDir.SYSROOT_FOR_BAREMETAL_ROOTFS_OTHERWISE and xtarget is not None:
             if xtarget.target_info_cls.is_baremetal() or xtarget.target_info_cls.is_rtems():
                 install_dir = DefaultInstallDir.ROOTFS_LOCALBASE
             else:
@@ -536,6 +537,9 @@ class Project(SimpleProject):
         if install_dir is None:
             return DefaultInstallDir.CUSTOM_INSTALL_DIR
         return install_dir
+
+    def get_default_install_dir_kind(self) -> DefaultInstallDir:
+        return self._get_default_install_dir_kind(self.crosscompile_target)
 
     default_install_dir: Optional[DefaultInstallDir] = None
     # To provoide different install locations when cross-compiling and when native

@@ -34,7 +34,6 @@ from .crosscompileproject import (
     CrossCompileSimpleProject,
 )
 from ..project import ExternallyManagedSourceRepository
-from ...utils import classproperty
 
 _cwd_path = Path(os.getcwd())
 
@@ -43,10 +42,7 @@ class CurrentDirectoryMixin:
     do_not_add_to_targets = True
     inherit_default_directory_basename = True
     repository = ExternallyManagedSourceRepository()
-
-    @classproperty
-    def default_directory_basename(self) -> str:
-        return _cwd_path.name
+    default_directory_basename = _cwd_path.name
 
     @property
     def source_dir(self):

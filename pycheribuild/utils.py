@@ -55,7 +55,6 @@ __all__ = [
     "ThreadJoiner",
     "Type_T",
     "add_error_context",
-    "classproperty",
     "coloured",
     "default_make_jobs_count",
     "error_message",
@@ -80,15 +79,6 @@ if sys.version_info < (3, 9, 0):  # noqa: UP036
     sys.exit("This script requires at least Python 3.9.0")
 
 Type_T = typing.TypeVar("Type_T")
-
-
-# noinspection PyPep8Naming
-class classproperty(typing.Generic[Type_T]):  # noqa: N801
-    def __init__(self, f: "Callable[[typing.Any], Type_T]") -> None:
-        self.f = f
-
-    def __get__(self, obj, owner) -> Type_T:
-        return self.f(owner)
 
 
 # Placeholder until config has been initialized.

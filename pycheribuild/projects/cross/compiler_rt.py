@@ -30,13 +30,14 @@
 #
 import typing
 from pathlib import Path
+from typing import Optional
 
-from .crosscompileproject import CompilationTargets, CrossCompileCMakeProject, DefaultInstallDir
+from .crosscompileproject import CompilationTargets, CrossCompileCMakeProject, CrossCompileTarget, DefaultInstallDir
 from .llvm import BuildCheriAllianceLLVM, BuildCheriLLVM, BuildMorelloLLVM, BuildRVYLLVM, BuildUpstreamLLVM
 from ..project import Linkage, ReuseOtherProjectDefaultTargetRepository
 from ...config.compilation_targets import LinuxTargetInfoBase
 from ...config.target_info import CPUArchitecture
-from ...utils import classproperty, is_jenkins_build
+from ...utils import is_jenkins_build
 
 
 class BuildCompilerRt(CrossCompileCMakeProject):
@@ -139,17 +140,15 @@ class BuildCompilerRtBuiltins(CrossCompileCMakeProject):
         + CompilationTargets.ALL_NATIVE
     )
 
-    # Note: needs to be @classproperty since it is called before __init__
-    @classproperty
-    def default_install_dir(self):
+    @classmethod
+    def _get_default_install_dir_kind(cls, xtarget: Optional[CrossCompileTarget]) -> DefaultInstallDir:
         # Building for Linux currently requires installing to the resource directory
-        target_info = self.get_crosscompile_target().target_info_cls
-        if target_info.is_linux() and not target_info.is_native():
+        if xtarget is not None and xtarget.target_info_cls.is_linux() and not xtarget.is_native():
             return DefaultInstallDir.ROOTFS_LOCALBASE
         # Install compiler-rt to the sysroot to handle purecap and non-CHERI RTEMS
-        if self._xtarget is CompilationTargets.RTEMS_RISCV64_XCHERI_PURECAP:
+        if xtarget is CompilationTargets.RTEMS_RISCV64_XCHERI_PURECAP:
             return DefaultInstallDir.ROOTFS_LOCALBASE
-        elif self._xtarget is not None and target_info.is_baremetal():
+        elif xtarget is not None and xtarget.target_info_cls.is_baremetal():
             # Conflicting file names for RISC-V non-CHERI,hybrid, and purecap -> install to prefixed directory
             # instead of the compiler resource directory
             return DefaultInstallDir.ROOTFS_LOCALBASE

@@ -28,7 +28,7 @@ import os
 
 from .crosscompileproject import CrossCompileAutotoolsProject, DefaultInstallDir, GitRepository, MakeCommandKind
 from ...config.compilation_targets import CompilationTargets
-from ...utils import OSInfo, classproperty
+from ...utils import OSInfo
 
 
 class BuildLibbsd(CrossCompileAutotoolsProject):
@@ -40,10 +40,7 @@ class BuildLibbsd(CrossCompileAutotoolsProject):
         default_branch="0_12_2_with_alignment_macro_fix",
         force_branch=True,
     )
-
-    @classproperty
-    def default_install_dir(self):
-        return DefaultInstallDir.ROOTFS_LOCALBASE
+    default_install_dir = DefaultInstallDir.ROOTFS_LOCALBASE
 
     @classmethod
     def dependencies(cls, config) -> "tuple[str, ...]":
