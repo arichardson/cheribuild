@@ -443,7 +443,7 @@ class BuildSpec2006New(_BuildLLVMTestSuiteSubdir):
 
 
 for _arch in BuildSpec2006New.supported_architectures():
-    _tgt = BuildSpec2006New.get_class_for_target(_arch).target
+    _tgt = BuildSpec2006New.get_target_name(_arch)
     target_manager.add_target_alias(replace_one(_tgt, "spec2006-", "spec2006-new-"), _tgt, deprecated=True)
 
 

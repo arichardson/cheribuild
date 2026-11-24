@@ -70,7 +70,7 @@ class BuildCheriSpike(AutotoolsProject):
 class RunCheriSpikeBase(SimpleProject):
     do_not_add_to_targets = True
     _bbl_xtarget = CompilationTargets.FREESTANDING_RISCV64_XCHERI_PURECAP
-    _bbl_class = BuildBBLNoPayload.get_class_for_target(_bbl_xtarget)
+    _bbl_class = BuildBBLNoPayload
     _source_class = None
 
     def process(self):
@@ -95,7 +95,7 @@ class RunCheriBsdSpike(RunCheriSpikeBase):
     _source_class = BuildCheriBsdMfsKernel
     dependencies = (
         BuildCheriBsdMfsKernel.target,
-        RunCheriSpikeBase._bbl_class.target,
+        RunCheriSpikeBase._bbl_class.get_target_name(RunCheriSpikeBase._bbl_xtarget),
         BuildCheriSpike.target,
     )
     _supported_architectures = (

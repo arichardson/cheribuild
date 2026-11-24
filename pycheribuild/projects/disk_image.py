@@ -200,7 +200,7 @@ class BuildDiskImageBase(SimpleProject):
 
     @classmethod
     def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
-        return (cls._source_class.get_class_for_target(cls.get_crosscompile_target()).target,)
+        return (cls._source_class.get_target_name(cls.get_crosscompile_target()),)
 
     def check_system_dependencies(self) -> None:
         super().check_system_dependencies()
@@ -226,9 +226,8 @@ class BuildDiskImageBase(SimpleProject):
 
     @cached_property
     def source_project(self) -> BuildFreeBSD:
-        source_class = self._source_class.get_class_for_target(self._get_source_class_target())
-        assert issubclass(source_class, BuildFreeBSD), source_class
-        return source_class.get_instance(self)
+        assert issubclass(self._source_class, BuildFreeBSD), self._source_class
+        return self._source_class.get_instance(self)
 
     @property
     def tmpdir(self) -> Path:
@@ -246,9 +245,6 @@ class BuildDiskImageBase(SimpleProject):
     def setup(self) -> None:
         super().setup()
         self.input_metalogs = [self.rootfs_dir / "METALOG.world", self.rootfs_dir / "METALOG.kernel"]
-
-    def _get_source_class_target(self):
-        return self.crosscompile_target
 
     def add_file_to_image(
         self,
@@ -1441,7 +1437,7 @@ class BuildCheriBSDDiskImage(BuildDiskImageBase):
         if gdb_xtarget is not None:
             gdb_cls = get_build_gdb_class(gdb_xtarget, config)
             if gdb_xtarget in gdb_cls.supported_architectures():
-                result += (gdb_cls.get_class_for_target(gdb_xtarget).target,)
+                result += (gdb_cls.get_target_name(gdb_xtarget),)
         return result
 
     def __init__(self, *args, **kwargs):

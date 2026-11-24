@@ -273,6 +273,10 @@ class AbstractProject(FileSystemUtils, metaclass=ABCMeta):
 
     @classmethod
     @abstractmethod
+    def get_target_name(cls, arch: "Optional[CrossCompileTarget]" = None) -> str: ...
+
+    @classmethod
+    @abstractmethod
     def recursive_dependencies(cls, config: CheriConfig) -> list: ...
 
     @classmethod

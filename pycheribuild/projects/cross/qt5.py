@@ -184,7 +184,7 @@ class BuildQtWithConfigureScript(CrossCompileProject):
     def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
         deps = list(super().dependencies(config))
         rootfs_target = cls.get_crosscompile_target().get_rootfs_target()
-        deps.append(BuildSharedMimeInfo.get_class_for_target(rootfs_target).target)
+        deps.append(BuildSharedMimeInfo.get_target_name(rootfs_target))
         deps.append("sqlite")  # TODO: minimal should probably not include QtSql
         if cls.minimal:
             return tuple(deps)
@@ -212,7 +212,7 @@ class BuildQtWithConfigureScript(CrossCompileProject):
         if not cls.get_crosscompile_target().is_native():
             # We can only depend on fonts when installing to a rootfs, as those need to be installed to a directory
             # that is only writable by root.
-            deps.extend([InstallDejaVuFonts.get_class_for_target(rootfs_target).target])
+            deps.extend([InstallDejaVuFonts.get_target_name(rootfs_target)])
         # For non-macOS we need additional libraries for GUI and openGL parts.
         if not cls.get_crosscompile_target().target_info_cls.is_macos():
             deps.extend(["dbus", "fontconfig", "libinput"])
@@ -460,7 +460,7 @@ class BuildQtBaseDev(CrossCompileCMakeProject):
     def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
         deps = list(super().dependencies(config))
         rootfs_target = cls.get_crosscompile_target().get_rootfs_target()
-        deps.append(BuildSharedMimeInfo.get_class_for_target(rootfs_target).target)
+        deps.append(BuildSharedMimeInfo.get_target_name(rootfs_target))
         if cls.gui:
             # The system X11 libraries might be too old, so add the cheribuild-provided ones as a dependency
             deps.extend(
@@ -486,7 +486,7 @@ class BuildQtBaseDev(CrossCompileCMakeProject):
         if not cls.get_crosscompile_target().is_native():
             # We can only depend on fonts when installing to a rootfs, as those need to be installed to a directory
             # that is only writable by root.
-            deps.extend([InstallDejaVuFonts.get_class_for_target(rootfs_target).target])
+            deps.extend([InstallDejaVuFonts.get_target_name(rootfs_target)])
         if cls.use_opengl:
             deps.extend(["libglvnd", "libdrm"])
         if cls.minimal:

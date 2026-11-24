@@ -78,7 +78,7 @@ class BuildBBLBase(CrossCompileAutotoolsProject):
     def dependencies(cls, config: CheriConfig) -> "tuple[str, ...]":
         result = super().dependencies(config)
         if cls.kernel_class:
-            result += (cls.kernel_class.get_class_for_target(cls.get_crosscompile_target()).target,)
+            result += (cls.kernel_class.get_target_name(cls.get_crosscompile_target()),)
         return result
 
     def setup(self):

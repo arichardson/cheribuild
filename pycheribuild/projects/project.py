@@ -1649,17 +1649,14 @@ add_custom_target(cheribuild-full VERBATIM USES_TERMINAL COMMAND {command} {targ
                 and xtarget.check_conflict_with in self.supported_architectures()
             ):
                 # Check that we are not installing to the same directory to avoid conflicts
-                base = getattr(self, "synthetic_base", None)
-                assert base is not None
-                assert issubclass(base, SimpleProject)
                 other_xtarget = xtarget.check_conflict_with
-                other_cls = base.get_class_for_target(other_xtarget)
                 if self.config.verbose:
                     self.info(self.target, "install dir for", xtarget.name, "is", self.install_dir)
                     self.info(self.target, "install dir for", other_xtarget.name, "is", self.install_dir)
-                other_install_dir = other_cls.get_install_dir(self, other_xtarget)
+                other_install_dir = self.get_install_dir(self, other_xtarget)
                 assert other_install_dir != self.install_dir, (
-                    f"{other_cls.target} reuses the same install prefix! This will cause conflicts: {other_install_dir}"
+                    f"{self.get_target_name(other_xtarget)} reuses the same install prefix! "
+                    f"This will cause conflicts: {other_install_dir}"
                 )
 
         if self.skip_update:

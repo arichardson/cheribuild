@@ -838,9 +838,9 @@ class _RunMultiArchFreeBSDImage(AbstractLaunchFreeBSD):
         xtarget = cls.get_crosscompile_target()
         result = super().dependencies(config)
         if cls._freebsd_class is not None:
-            result += (cls._freebsd_class.get_class_for_target(xtarget).target,)
+            result += (cls._freebsd_class.get_target_name(xtarget),)
         if cls._disk_image_class is not None:
-            result += (cls._disk_image_class.get_class_for_target(xtarget).target,)
+            result += (cls._disk_image_class.get_target_name(xtarget),)
         return result
 
     def __init__(self, *args, **kwargs):

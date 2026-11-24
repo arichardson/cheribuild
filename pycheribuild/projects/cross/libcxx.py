@@ -381,7 +381,7 @@ class _BuildLlvmRuntimes(CrossCompileCMakeProject):
             return super().dependencies(config)
         return (
             *super().dependencies(config),
-            cls.llvm_project.get_class_for_target(CompilationTargets.NATIVE_NON_PURECAP).target,
+            cls.llvm_project.get_target_name(CompilationTargets.NATIVE_NON_PURECAP),
         )
 
     def _llvm_project_install_dir(self):

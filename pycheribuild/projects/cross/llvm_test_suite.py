@@ -58,7 +58,7 @@ class BuildLLVMTestSuiteBase(BenchmarkMixin, CrossCompileCMakeProject):
 
     @classmethod
     def dependencies(cls, config) -> "tuple[str, ...]":
-        return (cls.get_llvm_project(config).get_class_for_target(CompilationTargets.NATIVE_NON_PURECAP).target,)
+        return (cls.get_llvm_project(config).get_target_name(CompilationTargets.NATIVE_NON_PURECAP),)
 
     @classmethod
     def get_llvm_project(cls, config: CheriConfig) -> "type[BuildLLVMInterface]":

@@ -520,7 +520,7 @@ class SimpleProjectBase(AbstractProject, ABC):
         assert isinstance(dependencies, tuple), "Expected a tuple and not " + str(type(dependencies))
         dependencies = typing.cast("list[str]", list(dependencies))  # mutable copy to append transitive dependencies
         if cls.needs_native_build_for_crosscompile and not expected_build_arch.is_native():
-            native_dep = cls.get_class_for_target(BasicCompilationTargets.NATIVE).target
+            native_dep = cls.get_target_name(BasicCompilationTargets.NATIVE)
             if native_dep not in dependencies:
                 dependencies.insert(0, native_dep)
         # Also add the toolchain targets (e.g. llvm-native) and sysroot targets if needed:
@@ -723,12 +723,10 @@ class SimpleProjectBase(AbstractProject, ABC):
     ) -> "typing.Self":
         if cross_target is None:
             cross_target = caller.crosscompile_target
-        target_name = cls.target
-        if cross_target is not None and isinstance(caller, cls):
-            # When called as self.get_* we have to ensure that we use the "generic" target since cls.target includes
-            # the -<arch> suffix and querying the target manager for foo-<arch> with a mismatched target is an error
-            target_name = getattr(cls, "synthetic_base", cls).target
-        target = target_manager.get_target(target_name, required_arch=cross_target, config=caller.config, caller=caller)
+        root_class = getattr(cls, "synthetic_base", cls)
+        target = target_manager.get_target(
+            root_class.target, required_arch=cross_target, config=caller.config, caller=caller
+        )
         # noinspection PyProtectedMember
         result = target._get_or_create_project_no_setup(cross_target, caller.config, caller=caller)
         assert isinstance(result, SimpleProjectBase)
@@ -902,6 +900,24 @@ class SimpleProjectBase(AbstractProject, ABC):
             + self.crosscompile_target.build_suffix(self.config, include_os=self.include_os_in_target_suffix)
             + ")"
         )
+
+    @classmethod
+    def get_target_name(cls, arch: Optional[CrossCompileTarget] = None) -> str:
+        base_class: type[typing.Self] = getattr(cls, "synthetic_base", cls)
+        if arch is None:
+            arch = cls._xtarget
+        supported_archs = base_class.supported_architectures()
+        if arch is not None and arch not in supported_archs:
+            raise LookupError(f"Invalid arch {arch} for target {base_class.target}")
+        if arch is None or (not base_class._always_add_suffixed_targets and len(supported_archs) == 1):
+            return base_class.target
+        if base_class.custom_target_name is not None:
+            return base_class.custom_target_name(base_class.target, arch)
+        if base_class.include_os_in_target_suffix:
+            return base_class.target + "-" + arch.generic_target_suffix
+        # Don't add the OS name to the target suffixed when building the OS: we want the target
+        # to be called freebsd-amd64 and not freebsd-freebsd-amd64.
+        return base_class.target + "-" + arch.base_target_suffix
 
     @classmethod
     def get_class_for_target(cls, arch: CrossCompileTarget) -> "type[typing.Self]":
@@ -1078,8 +1094,7 @@ class SimpleProjectBase(AbstractProject, ABC):
                 # overrides the cheribsd defaults.
                 assert issubclass(extra_fallback_class, SimpleProject), extra_fallback_class
                 if cls._xtarget is not None:
-                    suffixed_target_class = extra_fallback_class.get_class_for_target(cls._xtarget)
-                    fallback_config_names.append(suffixed_target_class.target + "/" + name)
+                    fallback_config_names.append(extra_fallback_class.get_target_name(cls._xtarget) + "/" + name)
                 fallback_config_names.append(extra_fallback_class.target + "/" + name)
         if extra_fallback_config_names:
             fallback_config_names.extend(extra_fallback_config_names)
@@ -1834,16 +1849,7 @@ class ProjectSubclassDefinitionHook(ABCMeta):
             for arch in supported_archs:
                 assert isinstance(arch, CrossCompileTarget)
                 # create a new class to ensure different build dirs and config name strings
-                if cls.custom_target_name is not None:
-                    custom_target_cb = cls.custom_target_name
-                    new_name = custom_target_cb(target_name, arch)
-                else:
-                    if cls.include_os_in_target_suffix:
-                        new_name = target_name + "-" + arch.generic_target_suffix
-                    else:
-                        # Don't add the OS name to the target suffixed when building the OS: we want the target
-                        # to be called freebsd-amd64 and not freebsd-freebsd-amd64.
-                        new_name = target_name + "-" + arch.base_target_suffix
+                new_name = cls.get_target_name(arch)
                 new_dict = cls.__dict__.copy()
                 new_dict["_xtarget"] = arch
                 new_dict["_should_not_be_instantiated"] = False  # unlike the subclass we can instantiate these
