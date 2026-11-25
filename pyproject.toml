@@ -94,6 +94,7 @@ redundant-cast = true
 incompatible-comparison = true
 implicitly-defined-attribute = true
 implicit-abstract-class = true
+implicit-reexport = true
 
 [tool.ty.src]
 exclude = ["3rdparty"]

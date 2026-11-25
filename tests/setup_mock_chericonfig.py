@@ -1,7 +1,8 @@
 from pathlib import Path
 
 from pycheribuild.config.chericonfig import CheribuildActionEnum, CheriConfig
-from pycheribuild.config.loader import ConfigLoaderBase, DefaultValueOnlyConfigLoader
+from pycheribuild.config.config_loader_base import ConfigLoaderBase
+from pycheribuild.config.loader import DefaultValueOnlyConfigLoader
 from pycheribuild.projects.simple_project import SimpleProject
 from pycheribuild.targets import Target
 

@@ -4,10 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from .setup_mock_chericonfig import CheriConfig, setup_mock_chericonfig
+from .setup_mock_chericonfig import setup_mock_chericonfig
+from pycheribuild.config.chericonfig import CheriConfig
 from pycheribuild.config.compilation_targets import CompilationTargets
-from pycheribuild.config.config_loader_base import ComputedDefaultValue
-from pycheribuild.config.loader import ConfigOptionBase
+from pycheribuild.config.computed_default_value import ComputedDefaultValue
+from pycheribuild.config.config_loader_base import ConfigOptionBase
 from pycheribuild.config.target_info import BasicCompilationTargets, DefaultInstallDir
 from pycheribuild.processutils import CompilerInfo
 from pycheribuild.projects.cmake_project import CMakeProject

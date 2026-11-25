@@ -41,7 +41,8 @@ from .project import (
     ReuseOtherProjectDefaultTargetRepository,
 )
 from ..config.chericonfig import BuildType, Linkage
-from ..config.compilation_targets import CompilationTargets, CrossCompileTarget
+from ..config.compilation_targets import CompilationTargets
+from ..config.target_info import CrossCompileTarget
 from ..targets import target_manager
 from ..utils import replace_one
 

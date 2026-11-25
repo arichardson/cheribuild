@@ -32,7 +32,8 @@ import inspect
 from pathlib import Path
 from typing import Optional
 
-from .config.jenkinsconfig import CheriConfig, JenkinsConfig
+from .config.chericonfig import CheriConfig
+from .config.jenkinsconfig import JenkinsConfig
 from .config.loader import CommandLineConfigOption
 from .config.target_info import AbstractProject, CrossCompileTarget
 from .projects.project import ComputedDefaultValue, Project

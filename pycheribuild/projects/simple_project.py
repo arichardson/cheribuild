@@ -44,7 +44,8 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Callable, Optional, TypeVar, Union, final
 
-from ..config.chericonfig import CheriConfig, ComputedDefaultValue, MipsFloatAbi, RiscvFloatAbi
+from ..config.chericonfig import CheriConfig, MipsFloatAbi, RiscvFloatAbi
+from ..config.computed_default_value import ComputedDefaultValue
 from ..config.config_loader_base import ConfigLoaderBase, ConfigOptionBase
 from ..config.target_info import (
     AbstractProject,

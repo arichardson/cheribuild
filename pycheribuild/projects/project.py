@@ -66,10 +66,10 @@ from .simple_project import (
 from ..config.chericonfig import (
     BuildType,
     CheriConfig,
-    ComputedDefaultValue,
     Linkage,
     supported_build_type_strings,
 )
+from ..config.computed_default_value import ComputedDefaultValue
 from ..config.target_info import (
     AbstractProject,
     AutoVarInit,

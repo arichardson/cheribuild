@@ -5,12 +5,13 @@ import itertools
 # noinspection PyUnresolvedReferences
 import pytest
 
-from .setup_mock_chericonfig import CheriConfig, setup_mock_chericonfig
+from .setup_mock_chericonfig import setup_mock_chericonfig
+from pycheribuild.config.chericonfig import CheriConfig
 from pycheribuild.config.compilation_targets import CompilationTargets, enable_hybrid_for_purecap_rootfs_targets
 from pycheribuild.config.target_info import CrossCompileTarget
 from pycheribuild.projects import load_all_projects
 from pycheribuild.projects.cmake import BuildCrossCompiledCMake
-from pycheribuild.projects.cross.benchmarks import BenchmarkMixin
+from pycheribuild.projects.cross.benchmark_mixin import BenchmarkMixin
 from pycheribuild.projects.cross.cheribsd import (
     BuildCHERIBSD,
     BuildCheriBsdMfsImageAndKernels,

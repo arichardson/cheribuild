@@ -48,8 +48,9 @@ from .simple_project import (
     PathConfigOption,
     SimpleProject,
 )
-from ..config.chericonfig import CheriConfig, ComputedDefaultValue
+from ..config.chericonfig import CheriConfig
 from ..config.compilation_targets import CompilationTargets
+from ..config.computed_default_value import ComputedDefaultValue
 from ..processutils import extract_version, popen
 from ..utils import (
     AnsiColour,

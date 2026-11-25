@@ -15,8 +15,10 @@ import pytest
 # First thing we need to do is set up the config loader (before importing anything else!)
 # We can't do from pycheribuild.configloader import ConfigLoader here because that will only update the local copy
 from pycheribuild.config.compilation_targets import CompilationTargets, FreeBSDTargetInfo
+from pycheribuild.config.config_loader_base import ConfigLoaderBase
 from pycheribuild.config.defaultconfig import CheribuildAction, DefaultCheriConfig
-from pycheribuild.config.loader import ConfigLoaderBase, JsonAndCommandLineConfigOption
+from pycheribuild.config.loader import JsonAndCommandLineConfigOption
+from pycheribuild.config.target_info import CompilerType
 from pycheribuild.jenkins_utils import jenkins_override_install_dirs_hack
 from pycheribuild.projects import load_all_projects
 from pycheribuild.projects.build_qemu import BuildQEMU
@@ -24,7 +26,6 @@ from pycheribuild.projects.cross.cheribsd import (
     BuildCHERIBSD,
     BuildCheriBsdMfsKernel,
     BuildFreeBSD,
-    CompilerType,
 )
 from pycheribuild.projects.cross.llvm import BuildCheriLLVM
 from pycheribuild.projects.cross.qt5 import BuildQtBase

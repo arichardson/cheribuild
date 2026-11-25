@@ -33,7 +33,8 @@ import typing
 from pathlib import Path
 
 from .chericonfig import CheribuildActionEnum, CheriConfig
-from .config_loader_base import ComputedDefaultValue, ConfigLoaderBase
+from .computed_default_value import ComputedDefaultValue
+from .config_loader_base import ConfigLoaderBase
 from .target_info import CompilerType
 from ..filesystemutils import FileSystemUtils
 from ..utils import OSInfo, default_make_jobs_count, fatal_error, warning_message

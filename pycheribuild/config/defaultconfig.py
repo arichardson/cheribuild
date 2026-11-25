@@ -34,7 +34,8 @@ import typing
 from pathlib import Path
 
 from .chericonfig import CheribuildActionEnum, CheriConfig
-from .config_loader_base import ComputedDefaultValue, ConfigLoaderBase
+from .computed_default_value import ComputedDefaultValue
+from .config_loader_base import ConfigLoaderBase
 from .loader import JsonAndCommandLineConfigLoader, argcomplete
 from ..utils import default_make_jobs_count
 

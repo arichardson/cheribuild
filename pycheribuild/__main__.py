@@ -39,12 +39,13 @@ from collections import OrderedDict
 # noinspection PyUnresolvedReferences
 from pathlib import Path
 
+from .config.config_loader_base import ConfigOptionBase
 from .config.defaultconfig import CheribuildAction, DefaultCheribuildConfigLoader, DefaultCheriConfig
 
 # First thing we need to do is set up the config loader (before importing anything else!)
 # We can't do from .configloader import ConfigLoader here because that will only update the local copy!
 # https://stackoverflow.com/questions/3536620/how-to-change-a-module-variable-from-another-module
-from .config.loader import ConfigOptionBase, MyJsonEncoder
+from .config.loader import MyJsonEncoder
 from .processutils import (
     is_debugger_attached,
     print_command,

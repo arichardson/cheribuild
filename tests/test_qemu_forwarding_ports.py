@@ -2,7 +2,8 @@ import typing
 
 import pytest
 
-from .setup_mock_chericonfig import CheriConfig, setup_mock_chericonfig
+from .setup_mock_chericonfig import setup_mock_chericonfig
+from pycheribuild.config.chericonfig import CheriConfig
 from pycheribuild.projects import load_all_projects
 from pycheribuild.projects.run_qemu import LaunchQEMUBase
 from pycheribuild.targets import Target, target_manager

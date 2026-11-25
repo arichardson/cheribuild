@@ -46,7 +46,8 @@ from .crosscompileproject import (
 from .gmp import BuildGmp
 from .mpfr import BuildMpfr
 from ..project import ComputedDefaultValue
-from ...config.target_info import AbstractProject, OSInfo
+from ...config.target_info import AbstractProject
+from ...utils import OSInfo
 
 
 class BuildGDBBase(CrossCompileAutotoolsProject):
