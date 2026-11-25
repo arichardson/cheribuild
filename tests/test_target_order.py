@@ -29,7 +29,7 @@ from pycheribuild.projects.sdk import BuildCheriBSDSdk, BuildSdk
 from pycheribuild.projects.simple_project import SimpleProject
 from pycheribuild.projects.spike import RunCheriSpikeBase
 from pycheribuild.projects.syzkaller import BuildSyzkaller, RunSyzkaller
-from pycheribuild.targets import MultiArchTargetAlias, Target, target_manager
+from pycheribuild.targets import MultiArchTargetAlias, Target, TargetBase, target_manager
 
 # Make sure all projects are loaded so that target_manager gets populated
 load_all_projects()
@@ -56,8 +56,9 @@ def _sort_targets(
     real_targets = list(target_manager.get_target(t, config=global_config, caller="_sort_targets") for t in targets)
 
     for t in target_manager.targets(global_config):
-        assert not t._creating_project
-        assert getattr(t, "_Target__project") is None
+        if isinstance(t, Target):
+            assert not t._creating_project
+            assert getattr(t, "_Target__project") is None
     result = list(t.name for t in target_manager.get_all_targets(real_targets, global_config))
     # print("result = ", result)
     return result
@@ -744,7 +745,7 @@ def test_hybrid_targets(enable_hybrid_targets: bool):
         if not isinstance(x, MultiArchTargetAlias) and x.xtarget.is_cheri_hybrid()
     ]
 
-    def should_include_target(target: Target):
+    def should_include_target(target: TargetBase):
         cls = target.project_class
 
         # We allow hybrid for baremetal targets:
@@ -815,7 +816,7 @@ def _get_native_targets():
 
 
 @pytest.mark.parametrize(("config", "native_target"), list(_get_native_targets()))
-def test_no_dependencies_in_build_dir(config: CheriConfig, native_target: Target):
+def test_no_dependencies_in_build_dir(config: CheriConfig, native_target: TargetBase):
     # Ensure that native targets do not depend on other targets that do not install their libraries, etc.
     assert native_target.xtarget.is_native()
     proj = native_target._get_or_create_project_no_setup(native_target.xtarget, config, caller=None)

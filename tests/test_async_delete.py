@@ -15,7 +15,6 @@ class MockProject(Project):
     do_not_add_to_targets = True
     target = "FAKE"
     default_directory_basename = "FAKE"
-    _xtarget = CompilationTargets.NATIVE
     _should_not_be_instantiated = False
     default_install_dir = DefaultInstallDir.CUSTOM_INSTALL_DIR
     repository = ExternallyManagedSourceRepository()
@@ -56,7 +55,6 @@ class TestAsyncDelete:
         self.tempRoot = Path(self._tempRoot.name)
         self.config = setup_mock_chericonfig(self.tempRoot, pretend=False)
         self.config.sleep_before_delete = False
-        MockProject.setup_config_options()
 
         assert self.tempRoot == self.config.source_root
         assert self.tempRoot / "build" == self.config.build_root

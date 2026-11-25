@@ -64,7 +64,7 @@ from ..processutils import (
     run_command,
     set_env,
 )
-from ..targets import MultiArchTarget, MultiArchTargetAlias, Target, target_manager
+from ..targets import MultiArchTargetAlias, Target, target_manager
 from ..utils import (
     InstallInstructions,
     OSInfo,
@@ -444,11 +444,14 @@ class SimpleProjectBase(AbstractProject, ABC):
     def supported_architectures(cls) -> "tuple[CrossCompileTarget, ...]":
         return cls._supported_architectures
 
-    is_toolchain_target: typing.ClassVar[bool] = False
+    @classmethod
+    def _default_or_single_arch(cls) -> Optional[CrossCompileTarget]:
+        supported_archs = cls.supported_architectures()
+        if not cls._always_add_suffixed_targets and len(supported_archs) == 1:
+            return supported_archs[0]
+        return cls.default_architecture()
 
-    @property
-    def _no_overwrite_allowed(self) -> "tuple[str]":
-        return ("_xtarget",)
+    is_toolchain_target: typing.ClassVar[bool] = False
 
     def all_dependency_names(self, config: CheriConfig) -> "list[str]":
         assert self.crosscompile_target is not None
@@ -526,18 +529,11 @@ class SimpleProjectBase(AbstractProject, ABC):
                     fatal_when_pretending=True,
                 )
                 raise
-            # Now find the actual crosscompile targets for target aliases:
-            if isinstance(dep_target, MultiArchTargetAlias):
-                # Find the correct dependency (e.g. libcxx-native should depend on libcxxrt-native)
-                # try to find a better match:
-                for tgt in dep_target.derived_targets:
-                    if tgt.target_arch is expected_build_arch:
-                        dep_target = tgt
-                        # print("Overriding with", tgt.name)
-                        break
             assert not isinstance(dep_target, MultiArchTargetAlias), (
                 "All targets should be fully resolved but got " + str(dep_target) + " in " + self.__class__.__name__
             )
+            if not isinstance(dep_target, Target):
+                dep_target = dep_target.get_real_target(expected_build_arch, config, caller=self.target)
             # Handle --include-dependencies when --skip-sdk/--no-include-toolchain-dependencies is passed
             if explicit_dependencies_only:
                 pass  # add all explicit direct dependencies
@@ -839,8 +835,6 @@ class SimpleProjectBase(AbstractProject, ABC):
 
     @classmethod
     def get_target_name(cls, arch: Optional[CrossCompileTarget] = None) -> str:
-        if arch is None:
-            arch = cls._xtarget
         supported_archs = cls.supported_architectures()
         if arch is not None and arch not in supported_archs:
             raise LookupError(f"Invalid arch {arch} for target {cls.target}")
@@ -1016,12 +1010,7 @@ class SimpleProjectBase(AbstractProject, ABC):
 
     @classmethod
     @final
-    def setup_config_options(cls, xtarget: Optional[CrossCompileTarget] = None) -> None:
-        if xtarget is None:
-            xtarget = cls._xtarget
-            if xtarget is None and not cls._always_add_suffixed_targets and len(cls.supported_architectures()) == 1:
-                xtarget = cls.supported_architectures()[0]
-        assert xtarget is not None, f"Cannot call setup_config_options() on {cls} without xtarget"
+    def setup_config_options(cls, xtarget: CrossCompileTarget) -> None:
         if (cls, xtarget) in cls._config_loader._registered_classes:
             return
         cls._config_loader._registered_classes.add((cls, xtarget))
@@ -1032,7 +1021,7 @@ class SimpleProjectBase(AbstractProject, ABC):
             v.register_config_option(cls, xtarget)
 
     def __init__(self, config: CheriConfig, *, crosscompile_target: CrossCompileTarget) -> None:
-        assert crosscompile_target is not None, "Placeholder class should not be instantiated: " + repr(self)
+        assert crosscompile_target is not None, "crosscompile_target must not be None: " + repr(self)
         super().__init__(config, crosscompile_target=crosscompile_target)
         if "target" not in self.__dict__ and crosscompile_target in self.supported_architectures():
             self.target = self.get_target_name(crosscompile_target)
@@ -1705,58 +1694,37 @@ class ProjectSubclassDefinitionHook(ABCMeta):
             f"Duplicates in supported archs for {cls.__name__}: "
             f"{[x for x in set(supported_archs) if supported_archs.count(x) > 1]}"
         )
+        cls._should_not_be_instantiated = False
+        base_target: Optional[MultiArchTargetAlias] = None
         if cls._always_add_suffixed_targets or len(supported_archs) > 1:
             base_target = MultiArchTargetAlias(target_name, cls)
             target_manager.add_target(base_target)
-
-            assert cls._xtarget is None, "Should not be set!"
-            cls._should_not_be_instantiated = False
-            for arch in supported_archs:
-                assert isinstance(arch, CrossCompileTarget)
-                new_name = cls.get_target_name(arch)
-                config_file_aliases = cls.__dict__.get("_config_file_aliases", ())
-                # Handle old names for FreeBSD/CheriBSD targets in the config file:
-                if arch.target_info_cls.is_freebsd() and not arch.target_info_cls.is_native():
-                    if arch.target_info_cls.is_cheribsd():
-                        if arch.is_hybrid_or_purecap_cheri([CPUArchitecture.MIPS64]):
-                            config_file_aliases += (replace_one(new_name, "-mips64-", "-mips-"),)
-                        elif arch.is_mips(include_purecap=False):
-                            config_file_aliases += (replace_one(new_name, "-mips64", "-mips-nocheri"),)
-                    else:
-                        # FreeBSD target suffixes have also changed over time
-                        if arch.is_mips(include_purecap=False):
-                            config_file_aliases += (replace_one(new_name, "-mips64", "-mips"),)
-                        elif arch.is_x86_64(include_purecap=False):
-                            config_file_aliases += (
-                                replace_one(new_name, "-amd64", "-x86"),
-                                replace_one(new_name, "-amd64", "-x86_64"),
-                            )
-                if config_file_aliases and len(set(config_file_aliases)) != len(config_file_aliases):
-                    raise ValueError(f"Duplicate aliases for {new_name}: {config_file_aliases}")
-                target_manager.add_target(
-                    MultiArchTarget(
-                        new_name,
-                        cls,
-                        arch,
-                        base_target,
-                        config_file_aliases=config_file_aliases,
-                    )
-                )
-        else:
-            assert len(supported_archs) == 1
-            # Only one target is supported:
-            cls._xtarget = supported_archs[0]
-            cls._should_not_be_instantiated = False  # can be instantiated
+        for arch in supported_archs:
+            assert isinstance(arch, CrossCompileTarget)
+            new_name = cls.get_target_name(arch)
             config_file_aliases = cls.__dict__.get("_config_file_aliases", ())
+            if base_target is not None and arch.target_info_cls.is_freebsd() and not arch.target_info_cls.is_native():
+                # Handle old names for FreeBSD/CheriBSD targets in the config file:
+                if arch.target_info_cls.is_cheribsd():
+                    if arch.is_hybrid_or_purecap_cheri([CPUArchitecture.MIPS64]):
+                        config_file_aliases += (replace_one(new_name, "-mips64-", "-mips-"),)
+                    elif arch.is_mips(include_purecap=False):
+                        config_file_aliases += (replace_one(new_name, "-mips64", "-mips-nocheri"),)
+                else:
+                    # FreeBSD target suffixes have also changed over time
+                    if arch.is_mips(include_purecap=False):
+                        config_file_aliases += (replace_one(new_name, "-mips64", "-mips"),)
+                    elif arch.is_x86_64(include_purecap=False):
+                        config_file_aliases += (
+                            replace_one(new_name, "-amd64", "-x86"),
+                            replace_one(new_name, "-amd64", "-x86_64"),
+                        )
             if config_file_aliases and len(set(config_file_aliases)) != len(config_file_aliases):
-                raise ValueError(f"Duplicate aliases for {target_name}: {config_file_aliases}")
-            target_manager.add_target(
-                Target(
-                    target_name,
-                    cls,
-                    config_file_aliases=config_file_aliases,
-                )
-            )
+                raise ValueError(f"Duplicate aliases for {new_name}: {config_file_aliases}")
+            new_target = Target(new_name, cls, arch, config_file_aliases=config_file_aliases)
+            if base_target is not None:
+                base_target.add_derived_target(new_target)
+            target_manager.add_target(new_target)
         # print("Adding target", target_name, "with deps:", cls.dependencies)
 
 
@@ -1768,8 +1736,8 @@ class SimpleProject(SimpleProjectBase, metaclass=ProjectSubclassDefinitionHook):
     # To check that we don't create an crosscompile targets without a fixed target
     _should_not_be_instantiated: bool = True
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+    def __init__(self, config: CheriConfig, *, crosscompile_target: CrossCompileTarget) -> None:
+        super().__init__(config, crosscompile_target=crosscompile_target)
         assert not self._should_not_be_instantiated, "Should not have instantiated " + self.__class__.__name__
 
 

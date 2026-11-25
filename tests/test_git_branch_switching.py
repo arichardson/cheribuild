@@ -107,7 +107,7 @@ def setup_test_project(
         target = "test-git-project"
         do_not_add_to_targets = True
         _should_not_be_instantiated = False
-        _xtarget = crosscompile_target
+        _supported_architectures = (crosscompile_target,)
         repository = GitRepository(
             str(remote_dir),
             force_branch=force_branch,
@@ -119,8 +119,6 @@ def setup_test_project(
             },
             **kwargs,
         )
-
-    TestProject.setup_config_options()
 
     project = TestProject(config, crosscompile_target=crosscompile_target)
     return project

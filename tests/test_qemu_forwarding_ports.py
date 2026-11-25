@@ -5,7 +5,7 @@ import pytest
 from .setup_mock_chericonfig import CheriConfig, setup_mock_chericonfig
 from pycheribuild.projects import load_all_projects
 from pycheribuild.projects.run_qemu import LaunchQEMUBase
-from pycheribuild.targets import target_manager
+from pycheribuild.targets import Target, target_manager
 
 load_all_projects()
 
@@ -18,6 +18,8 @@ def test_qemu_launch_ports_no_conflict():
     # For each QEMU target, check all supported architectures and collect the forwarding ports
     allocated_ports = {}  # port -> (target_object, cls_object, arch_object)
     for target in target_manager.targets(config):
+        if not isinstance(target, Target):
+            continue
         cls = target.project_class
         if not issubclass(cls, LaunchQEMUBase):
             continue

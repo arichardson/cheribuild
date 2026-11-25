@@ -35,7 +35,6 @@ def test_add_cmake_option():
 
     config: CheriConfig = setup_mock_chericonfig()
     target_manager.reset()
-    TestCMakeProject.setup_config_options()
     test_project = TestCMakeProject(config, crosscompile_target=BasicCompilationTargets.NATIVE_NON_PURECAP)
     assert test_project.configure_args == ["-GNinja"]
     test_project.configure_args.clear()  # reset for next test
@@ -120,8 +119,6 @@ def test_mixin_and_overridden_config_options():
 
     config: CheriConfig = setup_mock_chericonfig()
     target_manager.reset()
-    TestConcreteProject.setup_config_options()
-    TestOverrideMixinProject.setup_config_options()
 
     assert isinstance(inspect.getattr_static(TestConcreteProject, "mixin_option"), PerProjectConfigOption)
     assert isinstance(inspect.getattr_static(TestConcreteProject, "base_option"), bool)
@@ -280,8 +277,8 @@ def test_subclass_reenables_conditional_option_and_disabled_default(tmp_path):
         _supported_architectures = (CompilationTargets.NATIVE,)
         enable_feature = True
 
-    DisabledParentProject.setup_config_options()
-    EnabledChildProject.setup_config_options()
+    DisabledParentProject.setup_config_options(CompilationTargets.NATIVE)
+    EnabledChildProject.setup_config_options(CompilationTargets.NATIVE)
 
     assert "disabled-parent/feature-flag" not in config.loader.options
     assert "enabled-child/feature-flag" in config.loader.options

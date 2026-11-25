@@ -44,7 +44,7 @@ from .jenkins_utils import jenkins_override_install_dirs_hack
 from .processutils import get_program_version, run_and_kill_children_on_exit, run_command
 from .projects import load_all_projects
 from .projects.simple_project import SimpleProject
-from .targets import Target, target_manager
+from .targets import Target, TargetBase, target_manager
 from .utils import OSInfo, ThreadJoiner, fatal_error, status_update, warning_message
 
 # make sure all projects are loaded so that target_manager gets populated
@@ -295,7 +295,7 @@ def _jenkins_main() -> None:
             create_tarball(cheri_config)
 
 
-def build_target(cheri_config, target: Target) -> None:
+def build_target(cheri_config, target: TargetBase) -> None:
     project = target.get_or_create_project(None, cheri_config, caller=None)
     assert project
     _ = project.all_dependency_names(cheri_config)  # Ensure dependencies are cached.

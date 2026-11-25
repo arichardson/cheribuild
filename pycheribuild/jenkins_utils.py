@@ -36,7 +36,7 @@ from .config.jenkinsconfig import CheriConfig, JenkinsConfig
 from .config.loader import CommandLineConfigOption
 from .config.target_info import AbstractProject, CrossCompileTarget
 from .projects.project import ComputedDefaultValue, Project
-from .targets import MultiArchTargetAlias, SimpleTargetAlias, Target, target_manager
+from .targets import Target, TargetBase, target_manager
 from .utils import fatal_error, status_update
 
 
@@ -52,7 +52,7 @@ def jenkins_override_install_dirs_hack(cheri_config: CheriConfig, install_prefix
     all_targets = [
         x
         for x in target_manager.targets(cheri_config)
-        if not isinstance(x, (SimpleTargetAlias, MultiArchTargetAlias)) and issubclass(x.project_class, Project)
+        if isinstance(x, Target) and issubclass(x.project_class, Project)
     ]
     if isinstance(cheri_config, JenkinsConfig):
         sysroot_targets = [
@@ -66,13 +66,13 @@ def jenkins_override_install_dirs_hack(cheri_config: CheriConfig, install_prefix
         if target.xtarget.is_native():
             fatal_error("Cannot use non-existent sysroot for native target", target.name, pretend=False)
 
-    def expected_install_root(p: AbstractProject, tgt: Target) -> Path:
+    def expected_install_root(p: AbstractProject, tgt: TargetBase) -> Path:
         if tgt in sysroot_targets:
             return p.target_info.sysroot_dir
         else:
             return cheri_config.output_root
 
-    def expected_install_prefix(tgt: Target) -> Path:
+    def expected_install_prefix(tgt: TargetBase) -> Path:
         if install_prefix_arg is None:
             if tgt.project_class.is_rootfs_target:
                 return Path("/")
@@ -80,7 +80,7 @@ def jenkins_override_install_dirs_hack(cheri_config: CheriConfig, install_prefix
         else:
             return install_prefix_arg
 
-    def expected_install_path(p: AbstractProject, tgt: Target) -> Path:
+    def expected_install_path(p: AbstractProject, tgt: TargetBase) -> Path:
         root_dir = expected_install_root(p, tgt)
         install_prefix = expected_install_prefix(tgt)
         return Path(f"{root_dir}{install_prefix}")

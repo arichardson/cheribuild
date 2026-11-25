@@ -171,7 +171,6 @@ _DO_NOT_INSTALL_PATH: Path = Path("/this/project/should/not/be/installed!!!!")
 class AbstractProject(FileSystemUtils, metaclass=ABCMeta):
     """A base class for (Simple)Project that exposes only the fields/methods needed in target_info."""
 
-    _xtarget: "ClassVar[Optional[CrossCompileTarget]]" = None
     # The architecture to build for the unsuffixed target name (defaults to supported_architectures[0] if no match)
     _default_architecture: "Optional[CrossCompileTarget]" = None
     _needs_sysroot: "ClassVar[Optional[bool]]" = None
@@ -201,7 +200,6 @@ class AbstractProject(FileSystemUtils, metaclass=ABCMeta):
     def __init__(self, config: CheriConfig, *, crosscompile_target: "CrossCompileTarget") -> None:
         super().__init__(config)
         self.crosscompile_target = crosscompile_target
-        assert self._xtarget in (None, crosscompile_target), "Failed to update all callers?"
         self._init_called = False
         self._setup_called = False
         self._setup_late_called = False
@@ -287,10 +285,9 @@ class AbstractProject(FileSystemUtils, metaclass=ABCMeta):
     @abstractmethod
     def _cache_full_dependencies(self, config, *, allow_already_cached=False) -> None: ...
 
-    # The main API that needs to be implemented:
     @classmethod
     @abstractmethod
-    def setup_config_options(cls, xtarget: "Optional[CrossCompileTarget]" = None) -> None: ...
+    def setup_config_options(cls, xtarget: "CrossCompileTarget") -> None: ...
 
     @abstractmethod
     def check_system_dependencies(self) -> None: ...

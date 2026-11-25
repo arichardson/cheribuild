@@ -385,7 +385,7 @@ def _default_install_dir_handler(_: CheriConfig, project: "Project") -> Path:
 
 def _default_install_dir_str(project: "type[Project]", xtarget: Optional[CrossCompileTarget] = None) -> str:
     if xtarget is None:
-        xtarget = project._xtarget or project.default_architecture()
+        xtarget = project._default_or_single_arch()
     return str(project._get_default_install_dir_kind(xtarget).value)
 
 
@@ -446,6 +446,8 @@ class Project(SimpleProject):
 
     @classmethod
     def project_build_dir_help(cls, xtarget: Optional[CrossCompileTarget]) -> str:
+        if xtarget is None:
+            xtarget = cls._default_or_single_arch()
         result = "$BUILD_ROOT/" + cls.default_directory_basename
         if xtarget is not BasicCompilationTargets.NATIVE or cls.add_build_dir_suffix_for_native:
             result += "-$TARGET"
@@ -1183,9 +1185,7 @@ class Project(SimpleProject):
         assert rootfs_cls.is_rootfs_target
         return rootfs_cls.get_install_dir(self, xtarget)
 
-    @property
-    def _no_overwrite_allowed(self) -> "Sequence[str]":
-        return (*super()._no_overwrite_allowed, "configure_args", "configure_environment", "make_args")
+    _no_overwrite_allowed = ("configure_args", "configure_environment", "make_args")
 
     # Make sure that API is used properly
     def __setattr__(self, name, value) -> None:

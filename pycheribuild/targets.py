@@ -51,13 +51,107 @@ from .utils import (
 )
 
 
-class Target:
-    instantiating_targets_should_warn: bool = True
-
-    def __init__(self, name, _project_class: "type[AbstractProject]", *, config_file_aliases: "tuple[str, ...]" = ()):
+class TargetBase(abc.ABC):
+    def __init__(
+        self,
+        name: str,
+        _project_class: "type[AbstractProject]",
+        *,
+        config_file_aliases: "tuple[str, ...]" = (),
+    ):
         self.name = name
         self._project_class = _project_class
         self._config_file_aliases: tuple[str, ...] = config_file_aliases
+
+    @property
+    def project_class(self) -> "type[AbstractProject]":
+        return self._project_class
+
+    @property
+    @abc.abstractmethod
+    def xtarget(self) -> CrossCompileTarget: ...
+
+    def setup_config_options(self) -> None:
+        self.project_class.setup_config_options(self.xtarget)
+
+    @abc.abstractmethod
+    def get_real_target(
+        self, cross_target: Optional[CrossCompileTarget], config, caller: "Union[AbstractProject, str]" = "<unknown>"
+    ) -> "Target": ...
+
+    @abc.abstractmethod
+    def _get_or_create_project_no_setup(
+        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[AbstractProject]"
+    ) -> "AbstractProject": ...
+
+    @abc.abstractmethod
+    def get_or_create_project(
+        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[AbstractProject]"
+    ) -> "AbstractProject": ...
+
+    @abc.abstractmethod
+    def get_dependencies(self, config: CheriConfig) -> "list[Target]": ...
+
+    @abc.abstractmethod
+    def cache_dependencies(self, config: CheriConfig) -> None: ...
+
+    @abc.abstractmethod
+    def cached_dependencies(self) -> "list[Target]": ...
+
+    @abc.abstractmethod
+    def check_system_deps(self, config: CheriConfig) -> None: ...
+
+    @abc.abstractmethod
+    def execute(self, config: CheriConfig) -> None: ...
+
+    @abc.abstractmethod
+    def run_tests(self, config: "CheriConfig") -> None: ...
+
+    @abc.abstractmethod
+    def run_benchmarks(self, config: "CheriConfig") -> None: ...
+
+    def reset(self) -> None:
+        pass
+
+    def should_run_before(self, other: "TargetBase") -> bool:
+        # if this target is one of the dependencies order it before
+        other_deps = other.cached_dependencies()
+        # print("other deps:", other_deps)
+        if self in other_deps:
+            # print(self, "is in", other, "deps -> is less")
+            return True
+        # and if it is the other way around we are not less
+        self_deps = self.cached_dependencies()
+        if other in self_deps:
+            # print(other, "is in", self, "deps -> is greater")
+            return False
+        # Run targets come last, preceded by disk-image targets. Otherwise the order is unspecified, but total since
+        # we include name in the sorting decision. However, the order is not transitive, so most sorts won't work!
+        self_order = (self.name.startswith("run"), self.name.startswith("disk-image"), self.name)
+        other_order = (other.name.startswith("run"), other.name.startswith("disk-image"), other.name)
+        return self_order < other_order
+
+    def name_sort_order(self) -> "tuple[bool, bool, str]":
+        """Return the order used for sorting when there are no depedencies"""
+        return self.name.startswith("run"), self.name.startswith("disk-image"), self.name
+
+    def __lt__(self, other: "TargetBase") -> bool:
+        return self.should_run_before(other)
+
+
+class Target(TargetBase):
+    instantiating_targets_should_warn: bool = True
+
+    def __init__(
+        self,
+        name: str,
+        _project_class: "type[AbstractProject]",
+        target_arch: CrossCompileTarget,
+        *,
+        config_file_aliases: "tuple[str, ...]" = (),
+    ):
+        super().__init__(name, _project_class, config_file_aliases=config_file_aliases)
+        self.target_arch = target_arch
         self.__project: Optional[AbstractProject] = None
         self._completed = False
         self._tests_have_run = False
@@ -65,21 +159,8 @@ class Target:
         self._creating_project = False  # avoid cycles
 
     @property
-    def project_class(self) -> "type[AbstractProject]":
-        result = self._project_class
-        # noinspection PyProtectedMember
-        assert result._xtarget is not None
-        return result
-
-    # noinspection PyProtectedMember
-    @property
-    def xtarget(self):
-        result = self._project_class
-        assert result._xtarget is not None
-        return result._xtarget
-
-    def setup_config_options(self) -> None:
-        self.project_class.setup_config_options(self.xtarget)
+    def xtarget(self) -> CrossCompileTarget:
+        return self.target_arch
 
     def get_real_target(
         self, cross_target: Optional[CrossCompileTarget], config, caller: "Union[AbstractProject, str]" = "<unknown>"
@@ -89,7 +170,7 @@ class Target:
     def _get_or_create_project_no_setup(
         self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[AbstractProject]"
     ) -> "AbstractProject":
-        # Note: MultiArchTarget uses cross_target to select the right project (e.g. libcxxrt-native needs
+        # Note: MultiArchTargetAlias uses cross_target to select the right project (e.g. libcxxrt-native needs
         # libunwind-native path)
         if self.__project is None:
             self.__project = self.create_project(config)
@@ -202,98 +283,41 @@ class Target:
         self.__project = None
         self._creating_project = False
 
-    def should_run_before(self, other: "Target"):
-        # if this target is one of the dependencies order it before
-        other_deps = other.cached_dependencies()
-        # print("other deps:", other_deps)
-        if self in other_deps:
-            # print(self, "is in", other, "deps -> is less")
-            return True
-        # and if it is the other way around we are not less
-        self_deps = self.cached_dependencies()
-        if other in self_deps:
-            # print(other, "is in", self, "deps -> is greater")
-            return False
-        # Run targets come last, preceded by disk-image targets. Otherwise the order is unspecified, but total since
-        # we include name in the sorting decision. However, the order is not transitive, so most sorts won't work!
-        self_order = (self.name.startswith("run"), self.name.startswith("disk-image"), self.name)
-        other_order = (other.name.startswith("run"), other.name.startswith("disk-image"), other.name)
-        return self_order < other_order
-
-    def name_sort_order(self) -> "tuple[bool, bool, str]":
-        """Return the order used for sorting when there are no depedencies"""
-        return self.name.startswith("run"), self.name.startswith("disk-image"), self.name
-
-    def __lt__(self, other: "Target") -> bool:
-        return self.should_run_before(other)
-
     def __repr__(self) -> str:
-        return "<Target " + self.name + ">"
+        return "<Target " + self.name + " (" + self.target_arch.name + ")>"
 
 
-# XXX: can't call this CrossCompileTarget since that is already the name of the enum
-class MultiArchTarget(Target):
-    def __init__(
-        self,
-        name,
-        project_class: "type[AbstractProject]",
-        target_arch: "CrossCompileTarget",
-        base_target: "MultiArchTargetAlias",
-        *,
-        config_file_aliases: "tuple[str, ...]" = (),
-    ):
-        super().__init__(name, project_class, config_file_aliases=config_file_aliases)
-        assert target_arch is not None
-        self.target_arch = target_arch
-        self.base_target = base_target
-        base_target.derived_targets.append(self)
-
-    @property
-    def project_class(self) -> "type[AbstractProject]":
-        assert self.target_arch is not None
-        return self._project_class
-
-    @property
-    def xtarget(self):
-        assert self.target_arch is not None
-        return self.target_arch
-
-    def _create_project(self, config: CheriConfig) -> "AbstractProject":
-        return self.project_class(config, crosscompile_target=self.xtarget)
-
-    def __repr__(self) -> str:
-        return "<Cross target (" + self.target_arch.name + ") " + self.name + ">"
-
-
-class _TargetAliasBase(Target, metaclass=abc.ABCMeta):
-    @property
-    def project_class(self) -> "type[AbstractProject]":
-        assert self._project_class is not None
-        return self._project_class
-
-    @property
-    @abc.abstractmethod
-    def xtarget(self) -> CrossCompileTarget: ...
-
-    def _create_project(self, config: CheriConfig) -> "AbstractProject":
-        raise ValueError("Should not be called!")
-
-    def get_real_target(
-        self, cross_target: Optional[CrossCompileTarget], config, caller: "Union[AbstractProject, str]" = "<unknown>"
-    ) -> Target:
-        raise NotImplementedError()
-
+class _TargetAliasBase(TargetBase, metaclass=abc.ABCMeta):
     def _get_or_create_project_no_setup(
         self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[AbstractProject]"
     ) -> "AbstractProject":
         if caller is not None:
             # noinspection PyProtectedMember
             assert caller._init_called, "Cannot call this inside __init__()"
-        tgt = self.get_real_target(cross_target, config)
+        caller_arg: Union[AbstractProject, str] = "<unknown>" if caller is None else caller
+        tgt = self.get_real_target(cross_target, config, caller=caller_arg)
         # Update the cross target
         cross_target = tgt.xtarget
         assert cross_target is not None
         return tgt._get_or_create_project_no_setup(cross_target, config, caller)
+
+    @final
+    def get_or_create_project(
+        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[AbstractProject]"
+    ) -> "AbstractProject":
+        caller_arg: Union[AbstractProject, str] = "<unknown>" if caller is None else caller
+        return self.get_real_target(cross_target, config, caller=caller_arg).get_or_create_project(
+            cross_target, config, caller
+        )
+
+    def get_dependencies(self, config: CheriConfig) -> "list[Target]":
+        return self.get_real_target(None, config).get_dependencies(config)
+
+    def cache_dependencies(self, config: CheriConfig) -> None:
+        self.get_real_target(None, config).cache_dependencies(config)
+
+    def cached_dependencies(self) -> "list[Target]":
+        raise ValueError(f"cached_dependencies() should not be called directly on alias {self}")
 
     def execute(self, config) -> None:
         return self.get_real_target(None, config).execute(config)
@@ -313,7 +337,10 @@ class _TargetAliasBase(Target, metaclass=abc.ABCMeta):
 class MultiArchTargetAlias(_TargetAliasBase):
     def __init__(self, name, project_class) -> None:
         super().__init__(name, project_class)
-        self.derived_targets: list[MultiArchTarget] = []
+        self.derived_targets: list[Target] = []
+
+    def add_derived_target(self, target: Target) -> None:
+        self.derived_targets.append(target)
 
     def __repr__(self) -> str:
         return "<Cross target alias " + self.name + ">"
@@ -343,12 +370,10 @@ class MultiArchTargetAlias(_TargetAliasBase):
 class SimpleTargetAlias(_TargetAliasBase):
     # noinspection PyProtectedMember
     def __init__(self, name, real_target_name: str, t: "TargetManager"):
-        self._real_target = t.get_target_raw(real_target_name)
-        real_cls = self._real_target.project_class
-        assert not isinstance(self._real_target, _TargetAliasBase), (
-            "Target aliases must reference a real target not another alias"
-        )
-        super().__init__(name, real_cls)
+        real_target = t.get_target_raw(real_target_name)
+        assert isinstance(real_target, Target), "Target aliases must reference a real target not another alias"
+        self._real_target: Target = real_target
+        super().__init__(name, real_target.project_class)
         self.real_target_name = real_target_name
         # Add the alias name for config lookups so that old configs remain valid
         config_aliases = self._real_target._config_file_aliases
@@ -392,9 +417,9 @@ class DeprecatedTargetAlias(SimpleTargetAlias):
 
 class TargetManager:
     def __init__(self) -> None:
-        self._all_targets: dict[str, Target] = {}
+        self._all_targets: dict[str, TargetBase] = {}
 
-    def add_target(self, target: Target) -> None:
+    def add_target(self, target: TargetBase) -> None:
         assert target.name not in self._all_targets, "Duplicate target " + target.name
         assert target.name != "cheribsd-cheri"
         self._all_targets[target.name] = target
@@ -434,7 +459,7 @@ class TargetManager:
         config_loader._register_all_target_options_callback = self.register_all_command_line_options
 
     @staticmethod
-    def target_disabled_reason(target: Target, config: CheriConfig) -> Optional[str]:
+    def target_disabled_reason(target: TargetBase, config: CheriConfig) -> Optional[str]:
         if not config.enable_hybrid_targets:
             xtarget = target.xtarget
             # NB: We allow hybrid for baremetal targets (for now...)
@@ -450,7 +475,7 @@ class TargetManager:
         return None
 
     @staticmethod
-    def _is_alias_without_default_arch(target: Target) -> bool:
+    def _is_alias_without_default_arch(target: TargetBase) -> bool:
         # Multi-arch target aliases without a default architecture (e.g. cheribsd) cannot be built directly.
         return isinstance(target, MultiArchTargetAlias) and target.project_class.default_architecture() is None
 
@@ -476,11 +501,11 @@ class TargetManager:
             if not isinstance(value, DeprecatedTargetAlias):
                 yield name
 
-    def targets(self, config: Optional[CheriConfig]) -> "typing.Iterator[Target]":
+    def targets(self, config: Optional[CheriConfig]) -> "typing.Iterator[TargetBase]":
         for name, value in self.enabled_target_items(config):
             yield value
 
-    def get_target_raw(self, name: str) -> Target:
+    def get_target_raw(self, name: str) -> TargetBase:
         # return the actual target without resolving MultiArchTargetAlias
         return self._all_targets[name]
 
@@ -492,7 +517,7 @@ class TargetManager:
         arch_for_unqualified_targets: Optional[CrossCompileTarget] = None,
         config: CheriConfig,
         caller: "Union[AbstractProject, str]",
-    ) -> Target:
+    ) -> TargetBase:
         target = self.get_target_raw(name)
         # print("get_target", name, arch, end="")
         if isinstance(target, MultiArchTargetAlias):
@@ -545,11 +570,12 @@ class TargetManager:
         assert result == list(sorted(result))
         return result
 
-    def get_all_targets(self, explicit_targets: "list[Target]", config: CheriConfig) -> "list[Target]":
+    def get_all_targets(self, explicit_targets: "typing.Sequence[TargetBase]", config: CheriConfig) -> "list[Target]":
         chosen_targets: list[Target] = []
         for t in explicit_targets:
-            if isinstance(t, SimpleTargetAlias):
+            if isinstance(t, _TargetAliasBase):
                 t = t.get_real_target(None, config)
+            assert isinstance(t, Target)
             # Ensure we don't add any duplicates to ensure correct order
             # TODO: this can go away once we properly implement target sorting without the cached_deps hack.
             if t not in chosen_targets and not config.only_dependencies:
@@ -579,7 +605,7 @@ class TargetManager:
                 raise ValueError("selected target list is empty after --start-after/--start-with filtering")
         return sort
 
-    def get_chosen_target(self, config, target_name) -> Target:
+    def get_chosen_target(self, config, target_name) -> TargetBase:
         target = self._all_targets.get(target_name)
         if target is None or self._is_alias_without_default_arch(target):
             # See if it was a target alias without a default
