@@ -66,7 +66,6 @@ __all__ = [
     "is_jenkins_build",
     "query_yes_no",
     "remove_duplicates",
-    "remove_prefix",
     "remove_tuple_duplicates",
     "replace_one",
     "status_update",
@@ -535,14 +534,6 @@ def remove_duplicates(items: "typing.Iterable[Type_T]") -> "list[Type_T]":
 def remove_tuple_duplicates(items: "typing.Iterable[Type_T]") -> "tuple[Type_T, ...]":
     # Convert to a dict to remove duplicates (retains order since python 3.6, which is older than our minimum)
     return tuple(dict.fromkeys(items))
-
-
-def remove_prefix(s: str, prefix: str, prefix_required=False) -> str:
-    if not s.startswith(prefix):
-        if prefix_required:
-            raise ValueError(s + " does not start with " + prefix)
-        return s
-    return s[len(prefix) :]
 
 
 # A dictionary for string formatting (format_map) that preserves values not

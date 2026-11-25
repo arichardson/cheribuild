@@ -34,7 +34,6 @@ import shutil
 import subprocess
 import sys
 import traceback
-from collections import OrderedDict
 
 # noinspection PyUnresolvedReferences
 from pathlib import Path
@@ -186,7 +185,7 @@ def real_main() -> None:
         sys.exit()
     elif CheribuildAction.DUMP_CONFIGURATION in cheri_config.action:
         target_manager.register_all_command_line_options(config_loader)
-        json_dict = OrderedDict()
+        json_dict = {}
         cheri_config.pretend = True
         cheri_config.quiet = True
         for v in cheri_config.loader.options.values():

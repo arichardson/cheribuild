@@ -38,7 +38,7 @@ from typing import Optional
 from .simple_project import SimpleProject
 from ..config.target_info import CrossCompileTarget
 from ..processutils import run_command
-from ..utils import AnsiColour, ConfigBase, coloured, remove_prefix, status_update
+from ..utils import AnsiColour, ConfigBase, coloured, status_update
 
 if typing.TYPE_CHECKING:  # no-combine
     from .project import Project  # no-combine
@@ -319,7 +319,7 @@ class GitRepository(SourceRepository):
             )
         ):  # @{u} without an upstream.
             # Strip the fatal: prefix from the error message for easier to understand debug output.
-            error_message = remove_prefix(is_ancestor.stderr.decode("utf-8"), "fatal: ").strip()
+            error_message = is_ancestor.stderr.decode("utf-8").removeprefix("fatal: ").strip()
             current_project.verbose_print(
                 coloured(
                     AnsiColour.blue,

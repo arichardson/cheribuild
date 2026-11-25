@@ -33,7 +33,6 @@ import os
 import sys
 import time
 import typing
-from collections import OrderedDict
 from typing import Callable, Optional, Union, final
 
 from .config.chericonfig import CheriConfig
@@ -491,8 +490,8 @@ class TargetManager:
 
     @staticmethod
     def sort_in_dependency_order(targets: "typing.Iterable[Target]", config: CheriConfig) -> "list[Target]":
-        # remove duplicates (insert into an orderdict to keep order)
-        targets = list(OrderedDict((x, True) for x in targets).keys())
+        # remove duplicates while preserving order
+        targets = list(dict.fromkeys(targets))
         # Perform a topological sort using Kahn's algorithm
         in_degree = {node: 0 for node in targets}
         adj: dict[Target, list[Target]] = {node: [] for node in targets}

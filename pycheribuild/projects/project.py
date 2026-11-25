@@ -36,7 +36,6 @@ import subprocess
 import sys
 import time
 import typing
-from collections import OrderedDict
 from collections.abc import Sequence
 from enum import Enum
 from functools import cached_property
@@ -144,9 +143,9 @@ class MakeCommandKind(Enum):
 class MakeOptions:
     def __init__(self, kind: MakeCommandKind, project: SimpleProject, **kwargs) -> None:
         self.__project = project
-        self._vars: typing.OrderedDict[str, str] = OrderedDict()
+        self._vars: dict[str, str] = {}
         # Used by e.g. FreeBSD:
-        self._with_options: typing.OrderedDict[str, bool] = OrderedDict()
+        self._with_options: dict[str, bool] = {}
         self._flags: list[str] = []
         self.env_vars: dict[str, str] = {}
         self.set(**kwargs)

@@ -36,7 +36,6 @@ import shlex
 import stat
 import sys
 import typing
-from collections import OrderedDict
 from collections.abc import Iterator
 from pathlib import Path, PurePath, PurePosixPath
 from typing import Optional, Union
@@ -99,7 +98,7 @@ class MtreeEntry:
             path = path[:2] + os.path.normpath(path[2:])
             # print("After:", path)
         path = MtreePath(path)
-        attr_dict = OrderedDict()  # keep them in insertion order
+        attr_dict = {}
         for k, v in map(lambda s: s.split(sep="=", maxsplit=1), elements[1:]):
             # ignore some tags that makefs doesn't like
             # sometimes there will be time with nanoseconds in the manifest, makefs can't handle that
@@ -138,7 +137,7 @@ class MtreeEntry:
 class MtreeSubtree(collections.abc.MutableMapping):
     def __init__(self):
         self.entry: Optional[MtreeEntry] = None
-        self.children: dict[str, MtreeSubtree] = OrderedDict()
+        self.children: dict[str, MtreeSubtree] = {}
 
     @staticmethod
     def _split_key(key):
@@ -367,7 +366,7 @@ class MtreeFile:
             reference_dir=reference_dir,
             print_status=print_status,
         )
-        attribs = OrderedDict([("type", mtree_type), ("uname", uname), ("gname", gname), ("mode", mode), last_attrib])
+        attribs = {"type": mtree_type, "uname": uname, "gname": gname, "mode": mode, last_attrib[0]: last_attrib[1]}
         entry = MtreeEntry(mtree_path, attribs)
         if print_status:
             if "link" in attribs:
@@ -413,7 +412,7 @@ class MtreeFile:
             else:
                 self.add_dir(parent, mode, uname, gname, print_status=print_status, reference_dir=None)
         # now add the actual entry
-        attribs = OrderedDict([("type", "dir"), ("uname", uname), ("gname", gname), ("mode", mode)])
+        attribs = {"type": "dir", "uname": uname, "gname": gname, "mode": mode}
         entry = MtreeEntry(mtree_path, attribs)
         if print_status:
             status_update("Adding dir", path, "to mtree as", entry, file=sys.stderr)

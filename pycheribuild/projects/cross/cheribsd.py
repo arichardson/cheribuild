@@ -34,7 +34,6 @@ import subprocess
 import sys
 import tempfile
 import typing
-from collections import OrderedDict
 from collections.abc import Mapping, Sequence
 from enum import Enum
 from functools import cached_property
@@ -151,7 +150,7 @@ class CheriBSDConfig:
 
 class KernelConfigFactory:
     kernconf_components: typing.ClassVar[Mapping[str, Optional[str]]] = MappingProxyType(
-        OrderedDict(kabi_name=None, nocaprevoke=None, platform_name=None, flags=None)
+        dict(kabi_name=None, nocaprevoke=None, platform_name=None, flags=None)
     )
     separator: str = "_"
     platform_name_map: typing.ClassVar[Mapping[ConfigPlatform, Optional[str]]] = MappingProxyType({})
@@ -194,7 +193,7 @@ class KernelConfigFactory:
     def _prepare_kernconf_context(self, platforms: "set[ConfigPlatform]", kernel_abi, base_context=None, **kwargs):
         if base_context is None:
             base_context = self.kernconf_components
-        ctx: typing.OrderedDict[str, Optional[str]] = OrderedDict(base_context)
+        ctx: dict[str, Optional[str]] = dict(base_context)
         if "kabi_name" in ctx:
             ctx["kabi_name"] = self.get_kabi_name(kernel_abi)
         if "platform_name" in ctx:
@@ -216,7 +215,7 @@ class KernelConfigFactory:
 
 class RISCVKernelConfigFactory(KernelConfigFactory):
     kernconf_components: typing.ClassVar[Mapping[str, Optional[str]]] = MappingProxyType(
-        OrderedDict(kabi_name=None, nocaprevoke=None, platform_name=None, flags=None)
+        dict(kabi_name=None, nocaprevoke=None, platform_name=None, flags=None)
     )
     separator: str = "-"
     platform_name_map: typing.ClassVar[Mapping[ConfigPlatform, Optional[str]]] = MappingProxyType(
@@ -301,7 +300,7 @@ class RISCVKernelConfigFactory(KernelConfigFactory):
 
 class RISCVYKernelConfigFactory(KernelConfigFactory):
     kernconf_components: typing.ClassVar[Mapping[str, Optional[str]]] = MappingProxyType(
-        OrderedDict(kabi_name=None, nocaprevoke=None, platform_name=None, flags=None)
+        dict(kabi_name=None, nocaprevoke=None, platform_name=None, flags=None)
     )
     separator: str = "-"
     platform_name_map: typing.ClassVar[Mapping[ConfigPlatform, Optional[str]]] = MappingProxyType(
@@ -368,7 +367,7 @@ class RISCVCheri093KernelConfigFactory(RISCVYKernelConfigFactory):
 
 class AArch64KernelConfigFactory(KernelConfigFactory):
     kernconf_components: typing.ClassVar[Mapping[str, Optional[str]]] = MappingProxyType(
-        OrderedDict(platform_name=None, kabi_name=None, nocaprevoke=None, flags=None)
+        dict(platform_name=None, kabi_name=None, nocaprevoke=None, flags=None)
     )
     separator: str = "-"
     platform_name_map: typing.ClassVar[Mapping[ConfigPlatform, Optional[str]]] = MappingProxyType(
