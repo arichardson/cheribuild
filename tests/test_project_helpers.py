@@ -103,19 +103,16 @@ def test_mixin_and_overridden_config_options():
 
         base_option = BoolConfigOption("base-option", help="Base Option", default=False)
 
+        def process(self):
+            pass
+
     class TestConcreteProject(TestOptionMixin, TestBaseProject):
         target = "test-concrete-project"
         base_option = True
 
-        def process(self):
-            pass
-
     class TestOverrideMixinProject(TestOptionMixin, TestBaseProject):
         target = "test-override-mixin-project"
         mixin_option = False
-
-        def process(self):
-            pass
 
     config: CheriConfig = setup_mock_chericonfig()
     target_manager.reset()

@@ -93,6 +93,7 @@ redundant-condition = true
 redundant-cast = true
 incompatible-comparison = true
 implicitly-defined-attribute = true
+implicit-abstract-class = true
 
 [tool.ty.src]
 exclude = ["3rdparty"]

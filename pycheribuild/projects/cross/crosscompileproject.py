@@ -30,6 +30,7 @@
 
 import os
 import typing
+from abc import ABC
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Union
@@ -78,13 +79,14 @@ __all__ = [
 if typing.TYPE_CHECKING:
     _CrossCompileMixinBase = SimpleProject
 else:
-    _CrossCompileMixinBase = object
+    # Empty class (not object) so CrossCompileMixin can inherit from both this and ABC without MRO conflict.
+    class _CrossCompileMixinBase:
+        pass
 
 
 # This mixin sets supported_architectures to ALL_SUPPORTED_CHERIBSD_AND_HOST_TARGETS and thereby
 # avoids repeating this for every target than can be cross-built
-# noinspection PyAbstractClass
-class CrossCompileMixin(_CrossCompileMixinBase):
+class CrossCompileMixin(_CrossCompileMixinBase, ABC):
     do_not_add_to_targets = True
     _supported_architectures = CompilationTargets.ALL_SUPPORTED_CHERIBSD_AND_HOST_TARGETS
     add_build_dir_suffix_for_native = True  # Add the suffix for the native build
@@ -93,8 +95,7 @@ class CrossCompileMixin(_CrossCompileMixinBase):
     cross_install_dir: "typing.Optional[DefaultInstallDir]" = DefaultInstallDir.ROOTFS_LOCALBASE
 
 
-# noinspection PyAbstractClass
-class CrossCompileSimpleProject(CrossCompileMixin, SimpleProject):
+class CrossCompileSimpleProject(CrossCompileMixin, SimpleProject, ABC):
     do_not_add_to_targets = True
 
 

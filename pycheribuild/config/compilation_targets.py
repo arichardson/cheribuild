@@ -70,10 +70,12 @@ if typing.TYPE_CHECKING:
     # Provide SimpleProject attributes to type checkers without altering runtime MRO.
     _InterfaceBase = SimpleProject
 else:
-    _InterfaceBase = object
+    # Empty class (not object) so interfaces can inherit from both _InterfaceBase and ABC without MRO conflict.
+    class _InterfaceBase:
+        pass
 
 
-class BuildLLVMInterface(_InterfaceBase):
+class BuildLLVMInterface(_InterfaceBase, ABC):
     build_dir: Path
     install_dir: Path
 
@@ -84,7 +86,7 @@ class BuildLLVMInterface(_InterfaceBase):
         raise NotImplementedError()
 
 
-class LaunchFreeBSDInterface(_InterfaceBase):
+class LaunchFreeBSDInterface(_InterfaceBase, ABC):
     current_kernel: Optional[Path]
     disk_image: Optional[Path]
     kernel_project: Optional[SimpleProject]

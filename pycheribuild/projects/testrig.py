@@ -129,7 +129,7 @@ class TestRigTraces(Project):
         pass  # This class only exists to provide the source repository
 
 
-class RunTestRIGBase(SimpleProject):
+class RunTestRIGBase(SimpleProject, ABC):
     do_not_add_to_targets = True
     vengine_class: "typing.ClassVar[type[BuildQuickCheckVengine]]" = BuildQuickCheckVengine
     verification_archstring: "typing.ClassVar[str]"
@@ -293,7 +293,7 @@ class RunTestRIGFuzz(RunTestRIGBase, ABC):
         return vengine_args
 
 
-class RunTestRIGRegression(RunTestRIGFuzz):
+class RunTestRIGRegression(RunTestRIGFuzz, ABC):
     do_not_add_to_targets = True
     noninteractive = True
     replay_current_traces = False
@@ -307,7 +307,7 @@ class RunTestRIGRegression(RunTestRIGFuzz):
         return trace_dir
 
 
-class _TestRigQEMURV64Base(RunTestRIGBase):
+class _TestRigQEMURV64Base(RunTestRIGBase, ABC):
     do_not_add_to_targets = True
     sail_class: "typing.ClassVar[type[Project]]" = BuildSailCheriRISCV
     sail_binary_name: "typing.ClassVar[str]" = "c_emulator/cheri_riscv_rvfi_RV64"
