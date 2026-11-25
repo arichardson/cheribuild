@@ -324,8 +324,8 @@ class InstallInstructions:
         self.alternative = alternative
 
     def fixit_hint(self) -> str:
-        if callable(self._message):
-            result = typing.cast(str, self._message())
+        if not isinstance(self._message, str):
+            result = self._message()
         else:
             result = self._message
         if self.cheribuild_target:
@@ -493,13 +493,12 @@ class OSInfo:
 
 class ThreadJoiner:
     def __init__(self, threads: "Optional[Union[threading.Thread, list[threading.Thread]]]" = None):
-        if not isinstance(threads, list):
-            if threads is None:
-                self.threads: list[threading.Thread] = []
-            else:
-                self.threads: list[threading.Thread] = [threads]
+        if threads is None:
+            self.threads: list[threading.Thread] = []
+        elif isinstance(threads, threading.Thread):
+            self.threads = [threads]
         else:
-            self.threads = typing.cast(list[threading.Thread], threads)
+            self.threads = threads
 
     def __enter__(self) -> None:
         for thread in self.threads:

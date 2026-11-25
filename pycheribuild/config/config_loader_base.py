@@ -122,14 +122,32 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
         if self._register_all_target_options_callback is not None:
             self._register_all_target_options_callback()
 
+    @typing.overload
+    def add_commandline_only_option(
+        self,
+        *args,
+        type: "type[str]" = str,
+        default: "ComputedDefaultValue[typing.Any] | str | Callable[[_ConfigType, typing.Any], str]",
+        **kwargs,
+    ) -> str: ...
+
+    @typing.overload
+    def add_commandline_only_option(
+        self,
+        *args,
+        type: "type[T] | Callable[[str], T]",
+        default: "ComputedDefaultValue[typing.Any] | T | Callable[[_ConfigType, typing.Any], T]",
+        **kwargs,
+    ) -> T: ...
+
     # noinspection PyShadowingBuiltins
     def add_commandline_only_option(
         self,
         *args,
-        type: "type[T] | Callable[[str], T]" = str,
-        default: "T | Callable[[_ConfigType, typing.Any], T]",
+        type=str,
+        default,
         **kwargs,
-    ) -> T:
+    ):
         """
         :return: A config option that is always loaded from the command line no matter what the default is
         """
@@ -137,14 +155,32 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
             *args, type=type, default=default, option_cls=self.__command_line_only_options_cls, **kwargs
         )
 
+    @typing.overload
+    def add_optional_commandline_only_option(
+        self,
+        *args,
+        type: "type[str]" = str,
+        default: "ComputedDefaultValue[typing.Any] | str | Callable[[_ConfigType, typing.Any], str] | None" = None,
+        **kwargs,
+    ) -> Optional[str]: ...
+
+    @typing.overload
+    def add_optional_commandline_only_option(
+        self,
+        *args,
+        type: "type[T] | Callable[[str], T]",
+        default: "ComputedDefaultValue[typing.Any] | T | Callable[[_ConfigType, typing.Any], T] | None" = None,
+        **kwargs,
+    ) -> Optional[T]: ...
+
     # noinspection PyShadowingBuiltins
     def add_optional_commandline_only_option(
         self,
         *args,
-        type: "type[T] | Callable[[str], T]" = str,
-        default: "T | Callable[[_ConfigType, typing.Any], T] | None" = None,
+        type=str,
+        default=None,
         **kwargs,
-    ) -> Optional[T]:
+    ):
         """
         :return: A config option that is always loaded from the command line no matter what the default is
         """
@@ -180,13 +216,30 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
             ),
         )
 
-    # noinspection PyShadowingBuiltins
+    @typing.overload
     def add_option(
         self,
         name: str,
         shortname=None,
         *,
-        type: "Union[type[T], Callable[[str], T]]" = str,
+        type: "type[str]" = str,
+        default: "Union[ComputedDefaultValue[str], Optional[str], Callable[[_ConfigType, typing.Any], str]]",
+        _owning_class: "Optional[type]" = None,
+        _xtarget: typing.Any = None,
+        _fallback_names: "Optional[list[str]]" = None,
+        option_cls: "Optional[type[ConfigOptionBase[str]]]" = None,
+        replaceable=False,
+        fallback_replaceable: "Optional[bool]" = None,
+        **kwargs,
+    ) -> str: ...
+
+    @typing.overload
+    def add_option(
+        self,
+        name: str,
+        shortname=None,
+        *,
+        type: "Union[type[T], Callable[[str], T]]",
         default: "Union[ComputedDefaultValue[T], Optional[T], Callable[[_ConfigType, typing.Any], T]]",
         _owning_class: "Optional[type]" = None,
         _xtarget: typing.Any = None,
@@ -195,7 +248,24 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
         replaceable=False,
         fallback_replaceable: "Optional[bool]" = None,
         **kwargs,
-    ) -> T:
+    ) -> T: ...
+
+    # noinspection PyShadowingBuiltins
+    def add_option(
+        self,
+        name: str,
+        shortname=None,
+        *,
+        type=str,
+        default,
+        _owning_class: "Optional[type]" = None,
+        _xtarget: typing.Any = None,
+        _fallback_names: "Optional[list[str]]" = None,
+        option_cls=None,
+        replaceable=False,
+        fallback_replaceable: "Optional[bool]" = None,
+        **kwargs,
+    ) -> typing.Any:
         if option_cls is None:
             option_cls = self.__option_cls
         # If there is a option this one inherits the value from (e.g. cheribsd-riscv64-purecap/foo -> cheribsd/foo),
@@ -231,11 +301,19 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
             self.option_handles[name]._replace_option(option, replaceable)
         else:
             self.option_handles[name] = ConfigOptionHandle(option, replaceable)
-        return typing.cast("T", self.option_handles[name])
+        return self.option_handles[name]
 
+    @typing.overload
     def add_optional_option(
-        self, name: str, shortname=None, *, type: "Union[type[T], Callable[[str], T]]" = str, default=None, **kwargs
-    ) -> Optional[T]:
+        self, name: str, shortname=None, *, type: "type[str]" = str, default=None, **kwargs
+    ) -> Optional[str]: ...
+
+    @typing.overload
+    def add_optional_option(
+        self, name: str, shortname=None, *, type: "Union[type[T], Callable[[str], T]]", default=None, **kwargs
+    ) -> Optional[T]: ...
+
+    def add_optional_option(self, name: str, shortname=None, *, type=str, default=None, **kwargs) -> typing.Any:
         return self.add_option(name, shortname, type=type, default=default, **kwargs)
 
     def add_bool_option(self, name: str, shortname=None, default=False, **kwargs) -> bool:

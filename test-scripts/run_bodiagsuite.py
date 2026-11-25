@@ -139,13 +139,16 @@ class BODiagTestsuite:
             # Handle tool-specific exit codes:
             if "effectivesan" in tools:
                 # We do not instruct EffectiveSan to terminate on first error:
-                if "BOUNDS ERROR:\n" not in testcase.system_err:
+                if testcase.system_err is None or "BOUNDS ERROR:\n" not in testcase.system_err:
                     testcase.result = junitparser.Failure(
                         message="EffectiveSan did not detect a bounds error. Exit code " + exit_code_str,
                     )
             elif "softboundcets" in tools:
                 # We do not instruct EffectiveSan to terminate on first error:
-                if "Softboundcets: Memory safety violation detected" not in testcase.system_err:
+                if (
+                    testcase.system_err is None
+                    or "Softboundcets: Memory safety violation detected" not in testcase.system_err
+                ):
                     testcase.result = junitparser.Failure(
                         message="SoftBoundCETS did not detect a bounds error. Exit code " + exit_code_str,
                     )

@@ -931,7 +931,7 @@ class SimpleProjectBase(AbstractProject, ABC):
         name: str,
         *,
         kind: "Union[type[T], Callable[[str], T]]",
-        default: "Union[ComputedDefaultValue[T], Callable[[typing.Any], ComputedDefaultValue[T]], T]",
+        default: typing.Any,
         xtarget: CrossCompileTarget,
         show_help=False,
         altname: "Optional[str]" = None,

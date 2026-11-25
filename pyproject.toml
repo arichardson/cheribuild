@@ -80,19 +80,18 @@ default = true
 [tool.pyrefly.errors]
 # bad-override would cause lots of churn
 bad-override = false
-# TODO: enable all of these one-by-one
 missing-attribute = true
-no-access = false
+no-access = true
 bad-assignment = true
-not-callable = false
-bad-function-definition = false
-not-iterable = false
-bad-param-name-override = false
-inconsistent-inheritance = false
-invalid-inheritance = false
-read-only = false
+not-callable = true
+bad-function-definition = true
+not-iterable = true
+bad-param-name-override = true
+inconsistent-inheritance = true
+invalid-inheritance = true
+read-only = true
 redundant-condition = true
-redundant-cast = false
+redundant-cast = true
 incompatible-comparison = true
 
 [tool.ty.src]
@@ -103,12 +102,11 @@ invalid-argument-type = "error"
 invalid-assignment = "error"
 invalid-attribute-access = "error"
 unresolved-attribute = "error"
-# Too many issues to fix for now
-invalid-parameter-default = "ignore"
-invalid-method-override = "ignore"
-call-top-callable = "ignore"
-invalid-super-argument = "ignore"
-no-matching-overload = "ignore"
+invalid-parameter-default = "error"
+invalid-method-override = "error"
+call-top-callable = "error"
+invalid-super-argument = "error"
+no-matching-overload = "error"
 
 [tool.ty.environment]
 python-platform = "all"

@@ -51,7 +51,7 @@ from subprocess import CompletedProcess
 from typing import Callable, Optional, Union
 
 from .colour import AnsiColour, coloured
-from .utils import ConfigBase, OSInfo, Type_T, fatal_error, status_update, warning_message
+from .utils import ConfigBase, OSInfo, fatal_error, status_update, warning_message
 
 __all__ = [
     "CompilerInfo",
@@ -872,37 +872,34 @@ def get_version_output(program: Path, command_args: "Optional[Iterable[str]]" = 
 def get_program_version(
     program: Path,
     command_args: "Optional[Iterable[str]]" = None,
-    component_kind: "type[Type_T]" = int,
     regex: "bytes | re.Pattern[bytes] | None" = None,
     program_name: Optional[bytes] = None,
     *,
     config: ConfigBase,
-) -> "tuple[Type_T, ...]":
+) -> "tuple[int, ...]":
     if program_name is None:
         program_name = program.name.encode("utf-8")
     try:
         stdout = get_version_output(program, command_args=command_args, config=config)
     except subprocess.CalledProcessError as e:
         fatal_error("Failed to determine version for", program, ":", e, pretend=config.pretend)
-        return 0, 0, 0  # type: ignore
+        return 0, 0, 0
     if regex is None:
         prefix = re.escape(program_name) + b" " if program_name else b""
         regex = re.compile(prefix + b"version\\s+(\\d+)\\.(\\d+)\\.?(\\d+)?")
     elif isinstance(regex, bytes):
         regex = re.compile(regex)
-    return extract_version(stdout, regex, component_kind)
+    return extract_version(stdout, regex)
 
 
 # extract the version component from program output such as "git version 2.7.4"
-def extract_version(
-    output: bytes, regex: "re.Pattern[bytes]", component_kind: "type[Type_T]" = int
-) -> "tuple[Type_T, ...]":
+def extract_version(output: bytes, regex: "re.Pattern[bytes]") -> "tuple[int, ...]":
     match = regex.search(output)
     if not match:
         print(output)
         raise ValueError("Expected to match regex " + str(regex))
     # Python 3.7.0 includes None elements for unmatched optional groups, so we have to omit those.
-    return tuple(component_kind(x) for x in match.groups() if x is not None)  # pyrefly: ignore[bad-argument-count]
+    return tuple(int(x) for x in match.groups() if x is not None)
 
 
 def latest_system_clang_tool(config: ConfigBase, basename: str, fallback_basename: "Optional[str]") -> Optional[Path]:

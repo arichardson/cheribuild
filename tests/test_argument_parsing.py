@@ -44,7 +44,15 @@ Target.instantiating_targets_should_warn = False
 T = typing.TypeVar("T", bound=SimpleProject)
 
 
-def _get_target_instance(target_name: str, config, cls: "type[T]" = SimpleProject) -> T:
+@typing.overload
+def _get_target_instance(target_name: str, config) -> SimpleProject: ...
+
+
+@typing.overload
+def _get_target_instance(target_name: str, config, cls: "type[T]") -> T: ...
+
+
+def _get_target_instance(target_name: str, config, cls: "type[SimpleProject]" = SimpleProject) -> SimpleProject:
     result = target_manager.get_target_raw(target_name).get_or_create_project(None, config, caller=None)
     assert isinstance(result, cls)
     # noinspection PyProtectedMember

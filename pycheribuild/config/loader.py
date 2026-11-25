@@ -85,13 +85,12 @@ class _EnumArgparseType(typing.Generic[EnumTy]):
         # self.action = action
 
     def __call__(self, astring: "Union[str, list[str], EnumTy]") -> "Union[EnumTy, list[EnumTy]]":
-        if isinstance(astring, list):
-            return typing.cast(
-                list[EnumTy],
-                [self.__call__(a) for a in typing.cast(list[str], astring)],
-            )
         if isinstance(astring, self.enums):
-            return typing.cast(EnumTy, astring)  # Allow passing an enum instance
+            return astring  # Allow passing an enum instance
+        if isinstance(astring, Enum):
+            raise ValueError(f"Expected {self.enums.__name__}, got {astring!r}")
+        if isinstance(astring, list):
+            return typing.cast(list[EnumTy], [self.__call__(a) for a in astring])
         name = self.enums.__name__
         try:
             # convert the passed value to the enum name
@@ -489,23 +488,49 @@ class CommandLineConfigLoader(ConfigLoaderBase):
             help="Show all help options, including the target-specific ones.",
         )
 
+    @typing.overload
+    def add_option(
+        self,
+        name: str,
+        shortname=None,
+        *,
+        type: "type[str]" = str,
+        default: "Union[ComputedDefaultValue[str], Optional[str], Callable[[ConfigBase, typing.Any], str]]" = None,
+        group=None,
+        help_hidden=False,
+        **kwargs,
+    ) -> str: ...
+
+    @typing.overload
+    def add_option(
+        self,
+        name: str,
+        shortname=None,
+        *,
+        type: "Union[type[T], Callable[[str], T]]",
+        default: "Union[ComputedDefaultValue[T], Optional[T], Callable[[ConfigBase, typing.Any], T]]" = None,
+        group=None,
+        help_hidden=False,
+        **kwargs,
+    ) -> T: ...
+
     # noinspection PyShadowingBuiltins
     def add_option(
         self,
         name: str,
         shortname=None,
         *,
-        type: "Union[type[T], Callable[[str], T]]" = str,
-        default: "Union[ComputedDefaultValue[T], Optional[T], Callable[[ConfigBase, typing.Any], T]]" = None,
+        type=str,
+        default=None,
         group=None,
         help_hidden=False,
         **kwargs,
-    ) -> T:
+    ) -> typing.Any:
         if not self.is_needed_for_completion(name, shortname, type):
             # We are autocompleting and there is a prefix that won't match this option, so we just return the
             # default value since it won't be displayed anyway. This should noticeably speed up tab-completion.
-            return default  # type: ignore
-        argparse_type: Union[builtins.type[T], Callable[[str], T]] = type
+            return default
+        argparse_type = type
         if isinstance(type, builtins.type) and issubclass(type, Enum):
             # Handle enums as the argparse type
             assert "action" not in kwargs or kwargs["action"] == "append", (
@@ -523,7 +548,7 @@ class CommandLineConfigLoader(ConfigLoaderBase):
             else:
                 # noinspection PyTypeChecker
                 kwargs["choices"] = tuple(t.name.lower() for t in type)
-            argparse_type = typing.cast("Callable[[str], T]", _EnumArgparseType(type))
+            argparse_type = _EnumArgparseType(type)
         return super().add_option(
             name, shortname, default=default, type=argparse_type, group=group, help_hidden=help_hidden, **kwargs
         )
