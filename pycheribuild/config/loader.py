@@ -185,8 +185,6 @@ class BooleanNegatableAction(argparse.Action):
         all_option_strings = []
         self._negated_option_strings = []
         collect_option_strings(option_strings)
-        # Don't show the alias options in --help output
-        self.displayed_option_count = len(all_option_strings)
         super().__init__(
             option_strings=all_option_strings,
             dest=dest,
@@ -204,44 +202,7 @@ class BooleanNegatableAction(argparse.Action):
             setattr(namespace, self.dest, option_string not in self._negated_option_strings)
 
     def format_usage(self) -> str:
-        return " | ".join(self.option_strings[: self.displayed_option_count])
-
-
-# argparse._StoreAction but with a possible list of aliases
-class StoreActionWithPossibleAliases(argparse.Action):
-    # noinspection PyShadowingBuiltins
-    def __init__(
-        self,
-        option_strings: "list[str]",
-        dest,
-        nargs=None,
-        default=None,
-        type=None,
-        choices=None,
-        required=False,
-        help=None,
-        metavar=None,
-    ):
-        if nargs == 1:
-            raise ValueError("nargs for store actions must be 1")
-        self.displayed_option_count = len(option_strings)
-        super().__init__(
-            option_strings=option_strings,
-            dest=dest,
-            nargs=nargs,
-            default=default,
-            type=type,
-            choices=choices,
-            required=required,
-            help=help,
-            metavar=metavar,
-        )
-
-    def __call__(self, parser, namespace, values, option_string=None) -> None:
-        setattr(namespace, self.dest, values)
-
-    def format_usage(self) -> str:
-        return " | ".join(self.option_strings[: self.displayed_option_count])
+        return " | ".join(self.option_strings)
 
 
 class CommandLineConfigOption(ConfigOptionBase[T]):
@@ -322,9 +283,7 @@ class CommandLineConfigOption(ConfigOptionBase[T]):
                 kwargs["action"] = BooleanNegatableAction
         else:
             action_kind = kwargs.get("action", None)
-            if action_kind is None:
-                kwargs["action"] = StoreActionWithPossibleAliases
-            else:
+            if action_kind is not None:
                 assert action_kind == "append", f"Unhandled action {action_kind}"
         # TODO: instantiate the actions and call parser_obj._add_action() to skip some slow argparse code
         # TODO: but need to investigate if that API is stable across versions
