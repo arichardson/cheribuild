@@ -34,9 +34,6 @@ class MockProject(Project):
         assert self.install_dir == self.expected_install
         self.source_dir.mkdir(parents=True)
 
-    def cached_full_dependencies(self):
-        return []
-
     def _delete_directories(self, *dirs):
         if self.config.sleep_before_delete:
             print("SLEEPING")

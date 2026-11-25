@@ -1635,7 +1635,7 @@ def test_host_prefixes_and_install_dir():
     # This was caused by an incorrect result being returned from self.get_install_dir()
     config = _parse_arguments(["--output-root=/output"])
     wayland = _get_target_instance("wayland-morello-purecap", config, Project)
-    assert "wayland-native" in wayland.all_dependency_names(config)
+    assert "wayland-native" in wayland.all_dependency_names()
     assert wayland.install_dir == Path("/output/rootfs-morello-purecap/usr/local/morello-purecap")
     assert wayland.get_instance(wayland).target == "wayland-morello-purecap"
     assert wayland.get_instance(wayland, cross_target=CompilationTargets.NATIVE).target == "wayland-native"

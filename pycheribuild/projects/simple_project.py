@@ -435,7 +435,6 @@ class SimpleProject(FileSystemUtils, ABC):
     # skip_toolchain_dependencies can be set to true for target aliases to skip the toolchain dependecies by default.
     # For example, when running "cheribuild.py morello-firmware --clean" we don't want to also do a clean build of LLVM.
     skip_toolchain_dependencies: bool = False
-    _cached_full_deps: "Optional[list[Target]]" = None
     is_alias: bool = False
     is_sdk_target: bool = False  # for --skip-sdk
     # Set to true to omit the extra -<os> suffix in target names (otherwise we would end up with targets such as
@@ -540,10 +539,8 @@ class SimpleProject(FileSystemUtils, ABC):
         # For the --benchmark option
         status_update("No benchmarks defined for target", self.target)
 
-    def all_dependency_names(self, config: CheriConfig) -> "list[str]":
+    def all_dependency_names(self) -> "list[str]":
         assert self.crosscompile_target is not None
-        if self._cached_full_deps is None:
-            self._cache_full_dependencies(config)
         return [t.name for t in self.cached_full_dependencies()]
 
     # noinspection PyCallingNonCallable
@@ -715,15 +712,12 @@ class SimpleProject(FileSystemUtils, ABC):
         config._cached_deps[self.target][cache_lookup_args] = result
         return result
 
-    def cached_full_dependencies(self) -> "list[Target]":
-        if self._cached_full_deps is None:
-            raise ValueError("cached_full_dependencies called before value was cached")
-        return self._cached_full_deps
-
-    def _cache_full_dependencies(self, config, *, allow_already_cached=False) -> None:
-        assert allow_already_cached or self._cached_full_deps is None, "Already cached??"
-        self._cached_full_deps = self._recursive_dependencies_impl(
-            config, include_dependencies=True, include_toolchain_dependencies=True, include_sdk_dependencies=True
+    def cached_full_dependencies(self, config: "Optional[CheriConfig]" = None) -> "list[Target]":
+        return self._recursive_dependencies_impl(
+            config or self.config,
+            include_dependencies=True,
+            include_toolchain_dependencies=True,
+            include_sdk_dependencies=True,
         )
 
     @classmethod

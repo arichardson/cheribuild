@@ -400,16 +400,16 @@ def test_mfs_root_run():
     ]
 
 
-def _check_deps_not_cached(projects):
-    for p in projects:
-        with pytest.raises(ValueError, match="cached_full_dependencies called before value was cached"):
-            # noinspection PyProtectedMember
-            p.cached_full_dependencies()
-
-
-def _check_deps_cached(projects):
+def _check_deps_not_cached(projects, config: CheriConfig):
     for p in projects:
         # noinspection PyProtectedMember
+        assert (True, True, True) not in config._cached_deps.get(p.target, {})
+
+
+def _check_deps_cached(projects, config: CheriConfig):
+    for p in projects:
+        # noinspection PyProtectedMember
+        assert len(config._cached_deps.get(p.target, {}).get((True, True, True), [])) > 0
         assert len(p.cached_full_dependencies()) > 0
 
 
@@ -508,12 +508,12 @@ def test_webkit_cached_deps(monkeypatch: pytest.MonkeyPatch):
         None, config, caller=None
     )
     # Check that the deps are not cached yet
-    _check_deps_not_cached((webkit_native, webkit_purecap, webkit_riscv))
+    _check_deps_not_cached((webkit_native, webkit_purecap, webkit_riscv), config)
     assert inspect.getattr_static(webkit_native, "dependencies") == ("qtbase", "icu4c", "libxml2", "sqlite")
     assert inspect.getattr_static(webkit_purecap, "dependencies") == ("qtbase", "icu4c", "libxml2", "sqlite")
     assert inspect.getattr_static(webkit_riscv, "dependencies") == ("qtbase", "icu4c", "libxml2", "sqlite")
 
-    cheri_target_names = list(sorted(webkit_purecap.all_dependency_names(config)))
+    cheri_target_names = list(sorted(webkit_purecap.all_dependency_names()))
     expected_cheri_names = sorted(
         [
             "llvm-native",
@@ -526,9 +526,9 @@ def test_webkit_cached_deps(monkeypatch: pytest.MonkeyPatch):
         ],
     )
     assert cheri_target_names == expected_cheri_names
-    _check_deps_not_cached([webkit_native, webkit_riscv])
-    _check_deps_cached([webkit_purecap])
-    mips_target_names = list(sorted(webkit_riscv.all_dependency_names(config)))
+    _check_deps_not_cached([webkit_native, webkit_riscv], config)
+    _check_deps_cached([webkit_purecap], config)
+    mips_target_names = list(sorted(webkit_riscv.all_dependency_names()))
     expected_mips_names = sorted(
         [
             "llvm-native",
@@ -541,10 +541,10 @@ def test_webkit_cached_deps(monkeypatch: pytest.MonkeyPatch):
         ],
     )
     assert mips_target_names == expected_mips_names
-    _check_deps_cached([webkit_purecap, webkit_riscv])
-    _check_deps_not_cached([webkit_native])
+    _check_deps_cached([webkit_purecap, webkit_riscv], config)
+    _check_deps_not_cached([webkit_native], config)
 
-    native_target_names = list(sorted(webkit_native.all_dependency_names(config)))
+    native_target_names = list(sorted(webkit_native.all_dependency_names()))
     assert native_target_names == [
         "icu4c-native",
         "libxml2-native",
@@ -552,7 +552,7 @@ def test_webkit_cached_deps(monkeypatch: pytest.MonkeyPatch):
         "shared-mime-info-native",
         "sqlite-native",
     ]
-    _check_deps_cached([webkit_purecap, webkit_riscv, webkit_native])
+    _check_deps_cached([webkit_purecap, webkit_riscv, webkit_native], config)
     assert inspect.getattr_static(webkit_native, "dependencies") == ("qtbase", "icu4c", "libxml2", "sqlite")
     assert inspect.getattr_static(webkit_purecap, "dependencies") == ("qtbase", "icu4c", "libxml2", "sqlite")
     assert inspect.getattr_static(webkit_riscv, "dependencies") == ("qtbase", "icu4c", "libxml2", "sqlite")
@@ -567,7 +567,7 @@ def test_gdb_cached_deps():
     ]
     gdb_morello = target_manager.get_target_raw("gdb-morello-purecap")
     # LLVM and CheriBSD is not included in the list above since we did not request them, but full deps should include
-    all_names = list(sorted([x.name for x in gdb_morello.cached_dependencies()]))
+    all_names = list(sorted([x.name for x in gdb_morello.cached_dependencies(setup_mock_chericonfig())]))
     assert all_names == [
         "cheribsd-morello-purecap",
         "gmp-morello-purecap",
@@ -830,7 +830,7 @@ def test_no_dependencies_in_build_dir(config: CheriConfig, native_target: Target
         # Also not installed, we can ignore this target
         pytest.skip(f"Skipping {proj.target}: {proj.get_default_install_dir_kind()}")
         return
-    for dep in proj.all_dependency_names(config):
+    for dep in proj.all_dependency_names():
         dep_project = target_manager.get_target(
             dep,
             arch_for_unqualified_targets=native_target.xtarget,

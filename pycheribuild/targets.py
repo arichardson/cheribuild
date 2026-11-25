@@ -96,10 +96,7 @@ class TargetBase(abc.ABC):
     def get_dependencies(self, config: CheriConfig) -> "list[Target]": ...
 
     @abc.abstractmethod
-    def cache_dependencies(self, config: CheriConfig) -> None: ...
-
-    @abc.abstractmethod
-    def cached_dependencies(self) -> "list[Target]": ...
+    def cached_dependencies(self, config: CheriConfig) -> "list[Target]": ...
 
     @abc.abstractmethod
     def check_system_deps(self, config: CheriConfig) -> None: ...
@@ -169,7 +166,6 @@ class Target(TargetBase):
         project = self._get_or_create_project_no_setup(cross_target, config, caller)
         self._check_system_deps(config, project)
         if not project._setup_called:
-            self.cache_dependencies(config)
             project.setup()
             assert project._setup_called, f"{self._project_class}: forgot to call super().setup()?"
         if not project._setup_late_called:
@@ -180,16 +176,8 @@ class Target(TargetBase):
     def get_dependencies(self, config: CheriConfig) -> "list[Target]":
         return self._get_or_create_project_no_setup(None, config, None).recursive_dependencies(config)
 
-    # noinspection PyProtectedMember
-    def cache_dependencies(self, config: CheriConfig) -> None:
-        self._get_or_create_project_no_setup(None, config, None)._cache_full_dependencies(
-            config, allow_already_cached=True
-        )
-
-    def cached_dependencies(self) -> "list[Target]":
-        if self.__project is None:
-            raise ValueError("cached_full_dependencies called before value was cached")
-        return self.__project.cached_full_dependencies()
+    def cached_dependencies(self, config: CheriConfig) -> "list[Target]":
+        return self._get_or_create_project_no_setup(None, config, None).cached_full_dependencies(config)
 
     def _check_system_deps(self, config: CheriConfig, project: "SimpleProject"):
         if project._system_deps_checked:
@@ -221,8 +209,6 @@ class Target(TargetBase):
     # noinspection PyProtectedMember
     def _do_run(self, config, msg: str, func: "Callable[[SimpleProject], typing.Any]"):
         assert self.__project is not None, "Should have been initialized in check_system_deps()"
-        # noinspection PyProtectedMember
-        self.cache_dependencies(config)
         # instantiate the project and run it
         starttime = time.time()
         with add_error_context(coloured(AnsiColour.yellow, "(in target ", self.name, ")", sep="")):
@@ -295,10 +281,7 @@ class _TargetAliasBase(TargetBase, metaclass=abc.ABCMeta):
     def get_dependencies(self, config: CheriConfig) -> "list[Target]":
         return self.get_real_target(None, config).get_dependencies(config)
 
-    def cache_dependencies(self, config: CheriConfig) -> None:
-        self.get_real_target(None, config).cache_dependencies(config)
-
-    def cached_dependencies(self) -> "list[Target]":
+    def cached_dependencies(self, config: CheriConfig) -> "list[Target]":
         raise ValueError(f"cached_dependencies() should not be called directly on alias {self}")
 
     def execute(self, config) -> None:
@@ -515,7 +498,7 @@ class TargetManager:
         return target
 
     @staticmethod
-    def sort_in_dependency_order(targets: "typing.Iterable[Target]") -> "list[Target]":
+    def sort_in_dependency_order(targets: "typing.Iterable[Target]", config: CheriConfig) -> "list[Target]":
         # remove duplicates (insert into an orderdict to keep order)
         targets = list(OrderedDict((x, True) for x in targets).keys())
         # Perform a topological sort using Kahn's algorithm
@@ -523,7 +506,7 @@ class TargetManager:
         adj: dict[Target, list[Target]] = {node: [] for node in targets}
 
         for node in targets:
-            for dep in node.cached_dependencies():
+            for dep in node.cached_dependencies(config):
                 if dep in adj:
                     adj[dep].append(node)
                     in_degree[node] += 1
@@ -557,16 +540,12 @@ class TargetManager:
                 t = t.get_real_target(None, config)
             assert isinstance(t, Target)
             # Ensure we don't add any duplicates to ensure correct order
-            # TODO: this can go away once we properly implement target sorting without the cached_deps hack.
             if t not in chosen_targets and not config.only_dependencies:
                 chosen_targets.append(t)
             for dep in t.get_dependencies(config):
                 if dep not in chosen_targets:
                     chosen_targets.append(dep)
-        for t in chosen_targets:
-            # Initialize the full dependency cache so that sort() works (otherwise we'd have to pass config to __lt__).
-            t.cache_dependencies(config)
-        sort = self.sort_in_dependency_order(chosen_targets)
+        sort = self.sort_in_dependency_order(chosen_targets, config)
         to_find = config.start_with if config.start_with is not None else config.start_after
         if to_find is not None:
             assert config.start_with is None or config.start_after is None, "Can't have both set"
@@ -615,7 +594,7 @@ class TargetManager:
             for t in self._all_targets.values():
                 if isinstance(t, MultiArchTargetAlias):
                     continue
-                for dep in t._get_or_create_project_no_setup(None, config, None).all_dependency_names(config):
+                for dep in t._get_or_create_project_no_setup(None, config, None).all_dependency_names():
                     if dep not in self._all_targets:
                         sys.exit("Invalid dependency " + dep + " for " + t.project_class.__name__)
         explicitly_chosen_targets = [self.get_chosen_target(config, target_name) for target_name in config.targets]

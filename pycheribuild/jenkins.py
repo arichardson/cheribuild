@@ -298,7 +298,6 @@ def _jenkins_main() -> None:
 def build_target(cheri_config, target: TargetBase) -> None:
     project = target.get_or_create_project(None, cheri_config, caller=None)
     assert project
-    _ = project.all_dependency_names(cheri_config)  # Ensure dependencies are cached.
     if cheri_config.debug_output:
         status_update("Configuration options for building", project.target, file=sys.stderr)
         for attr in dir(project):
