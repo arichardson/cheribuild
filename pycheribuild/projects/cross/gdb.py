@@ -64,6 +64,7 @@ class BuildGDBBase(CrossCompileAutotoolsProject):
     )
     _default_architecture = CompilationTargets.NATIVE
     prefer_full_lto_over_thin_lto = True
+    native_target_prefix: Optional[str] = None
 
     def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         deps = super().dependencies(config)

@@ -51,6 +51,7 @@ class BuildBusyBox(CrossCompileAutotoolsProject):
     init_welcome_message = "Welcome to Linux (busybox)!"
     init_prompt = "Linux"
     default_install_dir = DefaultInstallDir.ROOTFS_LOCALBASE
+    busybox_arch: str
 
     def setup(self) -> None:
         super().setup()
@@ -59,6 +60,8 @@ class BuildBusyBox(CrossCompileAutotoolsProject):
             self.busybox_arch = "riscv"
         elif self.crosscompile_target.is_aarch64(include_purecap=True):
             self.busybox_arch = "arm64"
+        else:
+            raise ValueError(f"Unsupported architecture for BusyBox: {self.crosscompile_target}")
 
         # Avoid dependency on libgcc_eh
         self.COMMON_LDFLAGS.append("--unwindlib=none")

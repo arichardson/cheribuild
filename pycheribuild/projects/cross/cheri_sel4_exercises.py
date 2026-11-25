@@ -72,6 +72,8 @@ class BuildCheriseL4Excercises(CrossCompileProject):
         "buffer-overflow-control-flow",
         "uninitialized-stack-frame-control-flow",
     )
+    targets: list[str]
+    microkit_project: BuildCheriMicrokit
 
     # ------------------------------------------------------------------
     # Project config
@@ -93,15 +95,19 @@ class BuildCheriseL4Excercises(CrossCompileProject):
         else:
             raise RuntimeError("Unsupported architecture")
 
-    def configure(self, **kwargs) -> None:
+    def setup(self) -> None:
+        super().setup()
+        self.microkit_project = BuildCheriMicrokit.get_instance(self)
         if self.crosscompile_target.is_riscv(include_purecap=True):
             # Build and test both baseline and purecap variants
             self.targets = ["riscv64", "riscv64-purecap"]
         elif self.crosscompile_target.is_aarch64(include_purecap=True):
             self.targets = ["morello-aarch64", "morello-purecap"]
+        else:
+            raise RuntimeError("Unsupported architecture")
 
     def needs_configure(self) -> bool:
-        return True
+        return False
 
     def install(self, **kwargs) -> None:
         # Nothing to install for this project (images output to install dir).
@@ -115,7 +121,7 @@ class BuildCheriseL4Excercises(CrossCompileProject):
     # Internal helpers (paths/tools)
     # ------------------------------------------------------------------
     def _microkit_bin(self, microkit: BuildCheriMicrokit):
-        sdk = microkit.install_dir / f"microkit-sdk-{self.microkit_project.release_version}"
+        sdk = microkit.install_dir / f"microkit-sdk-{microkit.release_version}"
         return sdk / "bin" / "microkit"
 
     def _exercise_src_dir(self, exercise: str):
@@ -302,7 +308,6 @@ class BuildCheriseL4Excercises(CrossCompileProject):
     # ------------------------------------------------------------------
     def compile(self, **kwargs) -> None:
         """Build all exercises and missions."""
-        self.microkit_project = BuildCheriMicrokit.get_instance(self)
         for exercise in self.supported_exercises:
             self.build_exercise(exercise, self.microkit_project)
         for mission in self.supported_missions:
@@ -312,7 +317,6 @@ class BuildCheriseL4Excercises(CrossCompileProject):
     # Process phase
     # ------------------------------------------------------------------
     def process(self):
-        self.microkit_project = BuildCheriMicrokit.get_instance(self)
         if self.crosscompile_target.is_riscv(include_purecap=True):
             os.environ["CHERIBUILD_SDK"] = str(self.config.cheri_alliance_sdk_dir)
             os.environ["MICROKIT_SDK"] = (
