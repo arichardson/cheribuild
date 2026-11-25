@@ -12,13 +12,7 @@ class MockArgs:
 
 
 class MockActions(CheribuildActionEnum):
-    PLACEHOLDER = ()
-
-    def __init__(self):
-        self.option_name = "--placeholder"
-        self.help_message = "placeholder"
-        self.altname = None
-        self.action = []
+    PLACEHOLDER = ("--placeholder", "placeholder")
 
 
 class MockConfig(CheriConfig):

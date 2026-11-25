@@ -30,6 +30,7 @@
 
 import os
 from pathlib import Path
+from typing import Optional
 
 from .chericonfig import CheribuildActionEnum, CheriConfig
 from .computed_default_value import ComputedDefaultValue
@@ -64,15 +65,6 @@ class JenkinsAction(CheribuildActionEnum):
     EXTRACT_SDK = ("--extract-sdk", "Extract the SDK archive and then exit")
 
     # TODO: TEST = ("--test", "Run tests for the passed targets instead of building them", "--run-tests")
-
-    def __init__(self, option_name, help_message, altname=None, actions=None) -> None:
-        self.option_name = option_name
-        self.help_message = help_message
-        self.altname = altname
-        if not actions:
-            actions = [self]
-        if actions:
-            self.actions = actions
 
 
 def absolute_path_only(p: str) -> Path:
@@ -347,33 +339,27 @@ class JenkinsConfig(CheriConfig):
 
         self.other_tools_dir = self.workspace / "bootstrap"
 
-        if self._cheri_sdk_dir_override is not None:
-            self.cheri_sdk_dir = self._cheri_sdk_dir_override
-        elif Path("/cheri-sdk/bin/clang").exists():  # check for ctsrd/cheri-sdk docker image
-            self.cheri_sdk_dir = Path("/cheri-sdk")
-        else:
-            self.cheri_sdk_dir = self.workspace / self.default_cheri_sdk_directory_name
+        def _resolve_sdk_dir(override: Optional[Path], docker_dir: Path, default_name: str) -> Path:
+            if override is not None:
+                return override
+            if (docker_dir / "bin/clang").exists():  # check for docker image
+                return docker_dir
+            return self.workspace / default_name
 
-        if self._rvy_sdk_dir_override is not None:
-            self.rvy_sdk_dir = self._rvy_sdk_dir_override
-        elif Path("/rvy-sdk/bin/clang").exists():  # check for docker image
-            self.rvy_sdk_dir = Path("/rvy-sdk")
-        else:
-            self.rvy_sdk_dir = self.workspace / self.default_rvy_sdk_directory_name
-
-        if self._cheri_alliance_sdk_dir_override is not None:
-            self.cheri_alliance_sdk_dir = self._cheri_alliance_sdk_dir_override
-        elif Path("/cheri-alliance-sdk/bin/clang").exists():  # check for docker image
-            self.cheri_alliance_sdk_dir = Path("/cheri-alliance-sdk")
-        else:
-            self.cheri_alliance_sdk_dir = self.workspace / self.default_cheri_alliance_sdk_directory_name
-
-        if self._morello_sdk_dir_override is not None:
-            self.morello_sdk_dir = self._morello_sdk_dir_override
-        elif Path("/morello-sdk/bin/clang").exists():  # check for docker image
-            self.morello_sdk_dir = Path("/morello-sdk")
-        else:
-            self.morello_sdk_dir = self.workspace / self.default_morello_sdk_directory_name
+        self.cheri_sdk_dir = _resolve_sdk_dir(
+            self._cheri_sdk_dir_override, Path("/cheri-sdk"), self.default_cheri_sdk_directory_name
+        )
+        self.rvy_sdk_dir = _resolve_sdk_dir(
+            self._rvy_sdk_dir_override, Path("/rvy-sdk"), self.default_rvy_sdk_directory_name
+        )
+        self.cheri_alliance_sdk_dir = _resolve_sdk_dir(
+            self._cheri_alliance_sdk_dir_override,
+            Path("/cheri-alliance-sdk"),
+            self.default_cheri_alliance_sdk_directory_name,
+        )
+        self.morello_sdk_dir = _resolve_sdk_dir(
+            self._morello_sdk_dir_override, Path("/morello-sdk"), self.default_morello_sdk_directory_name
+        )
 
         if self.cpu != "default":
             warning_message("--cpu parameter passed(", self.cpu, "), this is deprecated!", sep="")
@@ -388,34 +374,14 @@ class JenkinsConfig(CheriConfig):
             self.clang_plusplus_path = Path(os.getenv("HOST_CXX", self.clang_plusplus_path))
             self.clang_cpp_path = Path(os.getenv("HOST_CPP", self.clang_cpp_path))
             self.lld_path = Path(os.getenv("HOST_LD", self.lld_path))
-            if not self.clang_path.exists():
-                fatal_error(
-                    "C compiler",
-                    self.clang_path,
-                    "does not exit. Pass --clang-path or set $HOST_CC",
-                    pretend=self.pretend,
-                )
-            if not self.clang_plusplus_path.exists():
-                fatal_error(
-                    "C++ compiler",
-                    self.clang_plusplus_path,
-                    "does not exit. Pass --clang++-path or set $HOST_CXX",
-                    pretend=self.pretend,
-                )
-            if not self.clang_cpp_path.exists():
-                fatal_error(
-                    "C pre-processor",
-                    self.clang_cpp_path,
-                    "does not exit. Pass --clang-cpp-path or set $HOST_CPP",
-                    pretend=self.pretend,
-                )
-            if not self.lld_path.exists():
-                fatal_error(
-                    "Linker",
-                    self.lld_path,
-                    "does not exit. Pass --lld-path or set $HOST_LD",
-                    pretend=self.pretend,
-                )
+            for label, tool_path, flag, env_var in (
+                ("C compiler", self.clang_path, "--clang-path", "$HOST_CC"),
+                ("C++ compiler", self.clang_plusplus_path, "--clang++-path", "$HOST_CXX"),
+                ("C pre-processor", self.clang_cpp_path, "--clang-cpp-path", "$HOST_CPP"),
+                ("Linker", self.lld_path, "--lld-path", "$HOST_LD"),
+            ):
+                if not tool_path.exists():
+                    fatal_error(label, tool_path, f"does not exist. Pass {flag} or set {env_var}", pretend=self.pretend)
         else:
             # always use the CHERI clang built by jenkins (if available)
             # Prefix $WORKSPACE/native-sdk, but fall back to CHERI/Morello LLVM if that does not exist

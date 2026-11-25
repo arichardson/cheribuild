@@ -64,15 +64,6 @@ class CheribuildAction(CheribuildActionEnum):
         "Print the current configuration as JSON. This can be saved to ~/.config/cheribuild.json to make it persistent",
     )
 
-    def __init__(self, option_name, help_message, altname=None, actions=None) -> None:
-        self.option_name = option_name
-        self.help_message = help_message
-        self.altname = altname
-        if not actions:
-            actions = [self]
-        if actions:
-            self.actions = actions
-
 
 class DefaultCheribuildConfigLoader(JsonAndCommandLineConfigLoader):
     def finalize_options(self, available_targets: "list[str]", **kwargs) -> None:

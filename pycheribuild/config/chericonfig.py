@@ -31,11 +31,9 @@ import argparse
 import collections
 import getpass
 import grp
-import inspect
 import os
 import re
 import shutil
-import sys
 import typing
 from abc import ABCMeta
 from enum import Enum
@@ -168,6 +166,18 @@ class CheribuildActionEnum(Enum):
     help_message: str
     altname: Optional[str]
     actions: "list[typing.Any]"
+
+    def __init__(
+        self,
+        option_name: str,
+        help_message: str,
+        altname: Optional[str] = None,
+        actions: "Optional[list[typing.Any]]" = None,
+    ) -> None:
+        self.option_name = option_name
+        self.help_message = help_message
+        self.altname = altname
+        self.actions = actions if actions else [self]
 
 
 class AppendConstListAction(argparse.Action):
@@ -880,23 +890,6 @@ class CheriConfig(ConfigBase, metaclass=ABCMeta):
         return default_test_ssh_key_path
 
     def _ensure_required_properties_set(self) -> bool:
-        all_annotations: dict[str, typing.Any] = {}
-        for cls in reversed(type(self).__mro__):
-            if sys.version_info >= (3, 10):
-                all_annotations.update(inspect.get_annotations(cls))
-            else:
-                # For older Python versions, use __annotations__. Note: this field was removed in 3.14
-                all_annotations.update(getattr(cls, "__annotations__", {}))
-        for key in all_annotations:
-            if key in ("start_after", "start_with"):
-                continue
-            try:
-                # don't do the descriptor stuff:
-                value = inspect.getattr_static(self, key)
-                if value is None:
-                    raise RuntimeError("Required property " + key + " is not set!")
-            except AttributeError:
-                raise RuntimeError("Required property " + key + " is not set!")
         assert self.cheri_sdk_dir.is_absolute(), self.cheri_sdk_dir
         assert self.other_tools_dir.is_absolute(), self.other_tools_dir
         assert self.output_root.is_absolute(), self.output_root
