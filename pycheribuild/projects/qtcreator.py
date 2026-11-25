@@ -29,15 +29,15 @@
 #
 from pathlib import Path
 
-from .cross.llvm import BuildCheriLLVM
 from .project import DefaultInstallDir, GitRepository, MakeCommandKind, Project
+from ..config.compilation_targets import CompilationTargets
 
 
 class BuildQtCreator(Project):
     dependencies = ("llvm",)
     repository = GitRepository("https://code.qt.io/qt-creator/qt-creator.git")
     native_install_dir = DefaultInstallDir.CHERI_SDK
-    _supported_architectures = (BuildCheriLLVM.default_architecture(),)
+    _supported_architectures = (CompilationTargets.NATIVE_NON_PURECAP,)
     configure_command = Path("qmake")
 
     def setup(self):

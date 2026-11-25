@@ -52,8 +52,6 @@ else:
 
 
 class OpamMixin(_MixinBase):
-    config = None
-
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # We use 5.3.0 to work around incompatibility of latest release of bisect_ppx with 5.4.1

@@ -505,6 +505,7 @@ class CommandLineConfigLoader(ConfigLoaderBase):
             # We are autocompleting and there is a prefix that won't match this option, so we just return the
             # default value since it won't be displayed anyway. This should noticeably speed up tab-completion.
             return default  # type: ignore
+        argparse_type: Union[builtins.type[T], Callable[[str], T]] = type
         if isinstance(type, builtins.type) and issubclass(type, Enum):
             # Handle enums as the argparse type
             assert "action" not in kwargs or kwargs["action"] == "append", (
@@ -522,9 +523,9 @@ class CommandLineConfigLoader(ConfigLoaderBase):
             else:
                 # noinspection PyTypeChecker
                 kwargs["choices"] = tuple(t.name.lower() for t in type)
-            type = _EnumArgparseType(type)  # ty:ignore[invalid-assignment]
+            argparse_type = typing.cast("Callable[[str], T]", _EnumArgparseType(type))
         return super().add_option(
-            name, shortname, default=default, type=type, group=group, help_hidden=help_hidden, **kwargs
+            name, shortname, default=default, type=argparse_type, group=group, help_hidden=help_hidden, **kwargs
         )
 
     def debug_msg(self, *args, sep=" ", **kwargs) -> None:

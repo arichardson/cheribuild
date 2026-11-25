@@ -28,14 +28,14 @@
 # SUCH DAMAGE.
 #
 from .cmake_project import CMakeProject
-from .cross.llvm import BuildCheriLLVM
 from .project import DefaultInstallDir, GitRepository
 from .simple_project import BoolConfigOption
+from ..config.compilation_targets import CompilationTargets
 
 
 class BuildCheriTrace(CMakeProject):
     dependencies = ("llvm",)
-    _supported_architectures = (BuildCheriLLVM.default_architecture(),)
+    _supported_architectures = (CompilationTargets.NATIVE_NON_PURECAP,)
     repository = GitRepository("https://github.com/CTSRD-CHERI/cheritrace.git")
     native_install_dir = DefaultInstallDir.CHERI_SDK
     include_python_bindings = BoolConfigOption("python-bindings", help="Also build the python bindings")

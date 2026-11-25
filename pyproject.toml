@@ -81,7 +81,7 @@ bad-override = false
 # TODO: enable all of these one-by-one
 missing-attribute = false
 no-access = false
-bad-assignment = false
+bad-assignment = true
 not-callable = false
 bad-function-definition = false
 not-iterable = false
@@ -99,6 +99,7 @@ exclude = ["3rdparty"]
 [tool.ty.rules]
 invalid-argument-type = "error"
 invalid-assignment = "error"
+invalid-attribute-access = "error"
 # Too many issues to fix for now
 unresolved-attribute = "ignore"
 invalid-parameter-default = "ignore"
@@ -106,7 +107,6 @@ invalid-method-override = "ignore"
 call-top-callable = "ignore"
 invalid-super-argument = "ignore"
 no-matching-overload = "ignore"
-invalid-attribute-access = "ignore"
 
 [tool.ty.environment]
 python-platform = "all"

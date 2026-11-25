@@ -39,9 +39,11 @@ from ..filesystemutils import FileSystemUtils
 from ..utils import OSInfo, default_make_jobs_count, fatal_error, warning_message
 
 
-def default_jenkins_make_jobs_count(conf: "JenkinsConfig", _):
+def default_jenkins_make_jobs_count(conf: "JenkinsConfig", _) -> int:
     if conf.use_all_cores:
-        return os.cpu_count()
+        res = os.cpu_count()
+        assert res is not None
+        return res
     return default_make_jobs_count()
 
 
@@ -72,7 +74,7 @@ def absolute_path_only(p: str) -> Path:
     return result
 
 
-def _infer_compiler_output_path(config: "JenkinsConfig", _):
+def _infer_compiler_output_path(config: "JenkinsConfig", _) -> Path:
     if config.compiler_type == CompilerType.CHERI_LLVM:
         return config.cheri_sdk_dir
     elif config.compiler_type == CompilerType.MORELLO_LLVM:

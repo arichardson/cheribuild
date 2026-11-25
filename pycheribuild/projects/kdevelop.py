@@ -28,9 +28,9 @@
 # SUCH DAMAGE.
 #
 from .cmake_project import CMakeProject
-from .cross.llvm import BuildCheriLLVM
 from .project import BuildType, DefaultInstallDir, GitRepository
 from .simple_project import SimpleProject
+from ..config.compilation_targets import CompilationTargets
 from ..utils import InstallInstructions
 
 
@@ -57,7 +57,7 @@ class BuildKDevelop(CMakeProject):
     default_build_type = BuildType.DEBUG
     repository = GitRepository("https://github.com/arichardson/kdevelop.git", default_branch="cheri")
     native_install_dir = DefaultInstallDir.BOOTSTRAP_TOOLS
-    _supported_architectures = (BuildCheriLLVM.default_architecture(),)
+    _supported_architectures = (CompilationTargets.NATIVE_NON_PURECAP,)
 
     def setup(self):
         super().setup()

@@ -133,7 +133,7 @@ def find_free_port(preferred_port: "Optional[int]" = None) -> SocketAndPort:
     return SocketAndPort(s, s.getsockname()[1])
 
 
-def default_make_jobs_count() -> Optional[int]:
+def default_make_jobs_count() -> int:
     make_jobs = os.cpu_count()
     assert make_jobs is not None
     if make_jobs > 24:

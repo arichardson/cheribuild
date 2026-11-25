@@ -1245,7 +1245,7 @@ class BuildLibPng(CrossCompileCMakeProject):
     )
     target = "libpng"
     # The tests take a really long time to run (~2.5 hours on purecap RISC-V)
-    ctest_script_extra_args = ("--test-timeout", 5 * 60 * 60)
+    ctest_script_extra_args = ("--test-timeout", str(5 * 60 * 60))
 
     def setup(self):
         super().setup()

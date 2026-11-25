@@ -111,7 +111,7 @@ def finish_and_write_junit_xml_report(
     if failed_test_suites:
 
         def failed_test_info(ts: junitparser.TestSuite):
-            result: str = ts.name
+            result: str = ts.name or ""
 
             if ts.failures:
                 result += " " + str(ts.failures) + " failures"

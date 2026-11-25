@@ -26,8 +26,8 @@
 # SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #
 from .cmake_project import CMakeProject
-from .cross.llvm import BuildCheriLLVM
 from .project import DefaultInstallDir, GitRepository
+from ..config.compilation_targets import CompilationTargets
 
 
 # Faster Python version creduce
@@ -35,5 +35,5 @@ class BuildCVise(CMakeProject):
     target = "cvise"
     repository = GitRepository("https://github.com/marxin/cvise")
     dependencies = ("llvm",)
-    _supported_architectures = (BuildCheriLLVM.default_architecture(),)
+    _supported_architectures = (CompilationTargets.NATIVE_NON_PURECAP,)
     default_install_dir = DefaultInstallDir.CHERI_SDK
