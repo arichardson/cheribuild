@@ -283,7 +283,6 @@ class MakeOptions:
         continue_on_error=False,
         config: CheriConfig,
     ) -> "list[str | Path]":
-        assert self.kind
         result = list(self.__command_args)
         actual_build_tool = self.kind
         # TODO: this code is rather ugly. It would probably be a lot simpler to use inheritance.
@@ -404,7 +403,7 @@ def default_source_dir_in_subdir(subdir: Path) -> ComputedDefaultValue[Path]:
     :return: A ComputedDefaultValue for projects that build in a subdirectory below the source root.
     """
     return ComputedDefaultValue(
-        function=lambda cfg, project: _default_source_dir(cfg, project, subdir),  # pyrefly: ignore[bad-argument-type]
+        function=lambda cfg, project: _default_source_dir(cfg, project, subdir),
         as_string=lambda cls, _: f"$SOURCE_ROOT/{subdir}/{(cls.default_directory_basename or cls.target)}",
     )
 
@@ -455,7 +454,7 @@ class Project(SimpleProject):
         return result
 
     default_build_dir: ComputedDefaultValue[Optional[Path]] = ComputedDefaultValue(
-        function=_default_build_dir,  # pyrefly: ignore[bad-argument-type]
+        function=_default_build_dir,
         as_string=lambda cls, xtarget: cls.project_build_dir_help(xtarget),
     )
 

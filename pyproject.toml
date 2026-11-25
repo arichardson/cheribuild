@@ -78,23 +78,38 @@ default = true
 
 [tool.pyrefly.errors]
 # bad-override would cause lots of churn
-bad-override = false
-missing-attribute = true
-no-access = true
-bad-assignment = true
-not-callable = true
-bad-function-definition = true
-not-iterable = true
-bad-param-name-override = true
-inconsistent-inheritance = true
-invalid-inheritance = true
-read-only = true
-redundant-condition = true
-redundant-cast = true
-incompatible-comparison = true
-implicitly-defined-attribute = true
-implicit-abstract-class = true
-implicit-reexport = true
+bad-override = "ignore"
+missing-attribute = "error"
+no-access = "error"
+bad-assignment = "error"
+not-callable = "error"
+bad-function-definition = "error"
+not-iterable = "error"
+bad-param-name-override = "error"
+inconsistent-inheritance = "error"
+invalid-inheritance = "error"
+read-only = "error"
+redundant-condition = "error"
+redundant-cast = "error"
+incompatible-comparison = "error"
+implicitly-defined-attribute = "error"
+implicit-abstract-class = "error"
+implicit-reexport = "error"
+unused-ignore = "error"
+unnecessary-comparison = "error"
+deprecated = "error"
+division-by-zero = "error"
+empty-body = "error"
+implicit-import = "error"
+missing-super-call = "error"
+open-unpacking = "error"
+protocol-implicitly-defined-attribute = "error"
+redefinition = "error"
+string-as-iterable = "error"
+unreachable = "error"
+untyped-class-decorator = "error"
+untyped-function-decorator = "error"
+variance-mismatch = "error"
 
 [tool.ty.src]
 exclude = ["3rdparty"]
