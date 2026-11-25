@@ -522,6 +522,7 @@ class CMakeProject(_CMakeAndMesonSharedLogic):
                         caller=self,
                     )
                     cmake_project = cmake_target.project_class.get_instance(self, cross_target=cmake_xtarget)
+                    assert isinstance(cmake_project, Project)
                     expected_ctest_path = cmake_project.install_dir / "bin/ctest"
                     if not expected_ctest_path.is_file():
                         self.dependency_error(

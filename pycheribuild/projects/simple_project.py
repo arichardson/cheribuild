@@ -385,6 +385,7 @@ _clear_line_sequence: bytes = b"\x1b[2K\r" if sys.stdout.isatty() else b"\n"
 class SimpleProjectBase(AbstractProject, ABC):
     _config_loader: ConfigLoaderBase
 
+    target: str = ""
     # The source dir/build dir names will be inferred from the target name unless default_directory_basename is set.
     # Note that this is not inherited by default unless you set inherit_default_directory_basename (which itself is
     # inherited as normal, so can be set in a base class).
@@ -419,6 +420,7 @@ class SimpleProjectBase(AbstractProject, ABC):
     _supported_architectures: "typing.ClassVar[tuple[CrossCompileTarget, ...]]" = (BasicCompilationTargets.NATIVE,)
     # To prevent non-suffixed targets in case the only target is not NATIVE
     _always_add_suffixed_targets: bool = False  # add a suffixed target only if more than one variant is supported
+    _should_not_be_instantiated: bool = False
 
     # List of system tools/headers/pkg-config files that have been checked so far (to avoid duplicate work)
     __checked_system_tools: "dict[str, InstallInstructions]" = {}
@@ -1652,9 +1654,16 @@ class SimpleProjectBase(AbstractProject, ABC):
 
 # noinspection PyProtectedMember
 class ProjectSubclassDefinitionHook(ABCMeta):
-    def __init__(cls, name: str, bases: "tuple[type, ...]", clsdict: "dict[str, typing.Any]", **kwargs) -> None:
+    def __init__(
+        cls,
+        name: str,
+        bases: "tuple[type, ...]",
+        clsdict: "dict[str, typing.Any]",
+        **kwargs,
+    ) -> None:
         super().__init__(name, bases, clsdict, **kwargs)
         assert issubclass(cls, SimpleProjectBase)
+        cls = typing.cast(type[SimpleProjectBase], cls)
         local_opts: dict[str, PerProjectConfigOption] = {}
         for base in reversed(cls.__mro__):
             for k, v in base.__dict__.items():
@@ -1751,7 +1760,7 @@ class ProjectSubclassDefinitionHook(ABCMeta):
                 target_manager.add_target(
                     MultiArchTarget(
                         new_name,
-                        typing.cast("type[AbstractProject]", cls),
+                        cls,
                         arch,
                         base_target,
                         config_file_aliases=config_file_aliases,
@@ -1768,7 +1777,7 @@ class ProjectSubclassDefinitionHook(ABCMeta):
             target_manager.add_target(
                 Target(
                     target_name,
-                    typing.cast("type[AbstractProject]", cls),
+                    cls,
                     config_file_aliases=config_file_aliases,
                 )
             )

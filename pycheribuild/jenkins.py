@@ -78,7 +78,7 @@ class JenkinsConfigLoader(CommandLineConfigLoader):
             target_completer = argcomplete.completers.ChoicesCompleter(
                 available_targets,  # type: ignore  # ty: ignore[unused-type-ignore-comment, unused-ignore-comment]
             )
-            target_option.completer = target_completer
+            setattr(target_option, "completer", target_completer)
             argcomplete.autocomplete(
                 self._parser,
                 always_complete_options=False,  # don't print -/-- by default

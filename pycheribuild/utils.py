@@ -235,7 +235,7 @@ def query_yes_no(
         # in force mode we always return the forced result without prompting the user
         print(message + yes_no_str, coloured(AnsiColour.green, "y" if force_result else "n"), sep="", flush=True)
         return force_result
-    if not sys.__stdin__.isatty():  # pyrefly: ignore
+    if sys.__stdin__ is None or not sys.__stdin__.isatty():
         return default_result  # can't get any input -> return the default
     result = input(message + yes_no_str)
     if default_result:

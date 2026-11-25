@@ -88,7 +88,7 @@ class DefaultCheribuildConfigLoader(JsonAndCommandLineConfigLoader):
             target_completer = argcomplete.completers.ChoicesCompleter(
                 visible_targets,  # type: ignore  # ty: ignore[unused-type-ignore-comment, unused-ignore-comment]
             )
-            target_option.completer = target_completer
+            setattr(target_option, "completer", target_completer)
             # make sure we get target completion for the unparsed args too by adding another zero_or more options
             # not sure why this works but it's a nice hack
             unparsed = self._parser.add_argument(
@@ -99,7 +99,7 @@ class DefaultCheribuildConfigLoader(JsonAndCommandLineConfigLoader):
                 help=argparse.SUPPRESS,
                 choices=available_targets,
             )
-            unparsed.completer = target_completer
+            setattr(unparsed, "completer", target_completer)
 
 
 class DefaultCheriConfig(CheriConfig):
@@ -169,6 +169,7 @@ class DefaultCheriConfig(CheriConfig):
             "only enable if you know what you're doing.",
         )
 
+        assert loader.dependencies_group is not None
         start_after_group = loader.dependencies_group.add_mutually_exclusive_group()
 
         self.start_with = loader.add_optional_commandline_only_option(

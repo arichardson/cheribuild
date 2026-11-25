@@ -118,7 +118,9 @@ def open_tmux_windows(morello_ports: "list[ListPortInfo]", force: bool, pretend:
 
     if minimal:
         pane1 = win1.attached_pane
+        assert pane1 is not None
         pane2 = pane1.split_window(vertical=True, start_directory="/")
+        assert pane2 is not None
         uarts_and_panes = ((MorelloUART.MCC, pane1), (MorelloUART.AP, pane2))
     else:
         win2 = session.windows[1]
@@ -127,13 +129,18 @@ def open_tmux_windows(morello_ports: "list[ListPortInfo]", force: bool, pretend:
 
         logging.debug("Tmux window 2 size: %sx%s", win2.width, win2.height)
         win1_0 = win1.attached_pane
+        assert win1_0 is not None
         win1_1 = win1_0.split_window(vertical=False, start_directory="/")
         win1_2 = win1_0.split_window(vertical=True, start_directory="/")
+        assert win1_1 is not None and win1_2 is not None
         win1_3 = win1_1.split_window(vertical=True, start_directory="/")
         win2_0 = win2.attached_pane
+        assert win2_0 is not None
         win2_1 = win2_0.split_window(vertical=False, start_directory="/")
         win2_2 = win2_0.split_window(vertical=True, start_directory="/")
+        assert win2_1 is not None and win2_2 is not None
         win2_3 = win2_1.split_window(vertical=True, start_directory="/")
+        assert win1_3 is not None and win2_3 is not None
 
         uarts_and_panes = zip(MorelloUART, [win1_0, win1_1, win1_2, win1_3, win2_0, win2_1, win2_2, win2_3])
 
@@ -151,6 +158,7 @@ def open_tmux_windows(morello_ports: "list[ListPortInfo]", force: bool, pretend:
 
     # Make the AP pane active (since that is the one that is most likely to be useful
     # TODO: it would be nice if we could select the AP pane, but this does not appear to do anything.
+    assert ap_pane is not None
     ap_pane.window.select_window()
     ap_pane.select_pane()
 

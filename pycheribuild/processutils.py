@@ -306,7 +306,7 @@ def get_interpreter(cmdline: "Sequence[str | Path]") -> "Optional[list[str]]":
 
 def _make_called_process_error(retcode, args, *, stdout=None, stderr=None, cwd=None) -> subprocess.CalledProcessError:
     err = subprocess.CalledProcessError(retcode, args, output=stdout, stderr=stderr)
-    err.cwd = cwd
+    setattr(err, "cwd", cwd)
     return err
 
 
@@ -391,6 +391,9 @@ class FakePopen:
     @staticmethod
     def poll() -> Optional[int]:
         return None
+
+    def wait(self, timeout=None) -> int:
+        return 0
 
     def __enter__(self) -> "FakePopen":
         return self
@@ -942,11 +945,9 @@ def is_debugger_attached() -> bool:
     if getattr(sys, "gettrace", lambda: None)() is not None:
         return True
     # Version 3.12 adds sys.monitoring.get_tool
-    try:
-        if sys.monitoring.get_tool(sys.monitoring.DEBUGGER_ID) is not None:
-            return True
-    except AttributeError:
-        pass
+    monitoring = getattr(sys, "monitoring", None)
+    if monitoring is not None and monitoring.get_tool(monitoring.DEBUGGER_ID) is not None:
+        return True
     return False
 
 

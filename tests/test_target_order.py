@@ -57,7 +57,7 @@ def _sort_targets(
 
     for t in target_manager.targets(global_config):
         assert not t._creating_project
-        assert t._Target__project is None
+        assert getattr(t, "_Target__project") is None
     result = list(t.name for t in target_manager.get_all_targets(real_targets, global_config))
     # print("result = ", result)
     return result

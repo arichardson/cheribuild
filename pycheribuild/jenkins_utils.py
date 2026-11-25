@@ -98,6 +98,7 @@ def jenkins_override_install_dirs_hack(cheri_config: CheriConfig, install_prefix
         as_string="",
     )
     for cls in unique_classes:
+        assert issubclass(cls, Project)
         cls._default_install_dir_fn = override_fn
 
     try:
@@ -139,7 +140,8 @@ def jenkins_override_install_dirs_hack(cheri_config: CheriConfig, install_prefix
     finally:
         # Restore original class-level defaults to avoid test pollution
         for cls in unique_classes:
+            assert issubclass(cls, Project)
             if cls in original_fns:
                 cls._default_install_dir_fn = original_fns[cls]
             elif "_default_install_dir_fn" in cls.__dict__:
-                del cls._default_install_dir_fn
+                delattr(cls, "_default_install_dir_fn")

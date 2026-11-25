@@ -129,7 +129,7 @@ def install_dir_not_specified(_: CheriConfig, project: "Project"):
     raise RuntimeError("install_dir_not_specified! dummy impl must not be called: " + str(project))
 
 
-def _default_build_dir(_: CheriConfig, project: "SimpleProject") -> Optional[Path]:
+def _default_build_dir(_: CheriConfig, project: "Project") -> Optional[Path]:
     assert isinstance(project, Project)
     if project._build_dir is not None and isinstance(project._build_dir, ReuseOtherProjectBuildDir):
         # For projects that reuse other source directories, we return None to use the default for the source project.
@@ -1047,7 +1047,9 @@ class Project(SimpleProject):
             result[self.get_install_dir(self, cross_target=BasicCompilationTargets.NATIVE)] = True
         for d in self.cached_full_dependencies():
             if d.xtarget.is_native() and not d.project_class.is_toolchain_target:
-                result[d.get_or_create_project(d.xtarget, self.config, caller=self).install_dir] = True
+                dep_project = d.get_or_create_project(d.xtarget, self.config, caller=self)
+                if isinstance(dep_project, Project):
+                    result[dep_project.install_dir] = True
         result[self.config.other_tools_dir] = True
         return list(result.keys())
 

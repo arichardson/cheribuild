@@ -550,7 +550,7 @@ def main():
         for test_command in args.test_command:
             console.cheribsd.checked_run(test_command, timeout=args.test_timeout)
     # Finally interact with the console (if possible)
-    if not sys.__stdin__.isatty():
+    if sys.__stdin__ is None or not sys.__stdin__.isatty():
         success("Not interating with console since stdin is not a TTY. Exiting now.")
     else:
         console.interact()

@@ -176,6 +176,8 @@ class AbstractProject(FileSystemUtils, metaclass=ABCMeta):
     _default_architecture: "Optional[CrossCompileTarget]" = None
     _needs_sysroot: "ClassVar[Optional[bool]]" = None
     is_rootfs_target: typing.ClassVar[bool] = False  # Whether this project installation directory is a rootfs dir
+    is_sdk_target: bool = False  # for --skip-sdk
+    is_toolchain_target: typing.ClassVar[bool] = False
 
     # Real value is only set for Project subclasses, since SimpleProject subclasses should not
     # include C/C++ compilation (there is no source+build dir)
@@ -183,7 +185,7 @@ class AbstractProject(FileSystemUtils, metaclass=ABCMeta):
     config: CheriConfig  # pyrefly: ignore[bad-override]
     crosscompile_target: "CrossCompileTarget"
     target_info: "TargetInfo"
-    target: str
+    target: str = ""
 
     _setup_called: bool
     _setup_late_called: bool

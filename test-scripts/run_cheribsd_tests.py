@@ -35,6 +35,7 @@ import functools
 import itertools
 import operator
 import os
+import re
 import shlex
 import sys
 import time
@@ -74,6 +75,7 @@ def run_cheribsdtest(
         if qemu.pretend:
             exit_code = 0
         else:
+            assert isinstance(qemu.match, re.Match)
             print(qemu.match.groups())
             exit_code = int(qemu.match.group(1))
             qemu.expect_prompt()

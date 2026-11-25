@@ -46,7 +46,7 @@ with tempfile.NamedTemporaryFile(prefix="cheribuild-", suffix=".py") as tmp:
     subprocess.check_call([sys.executable, str(combine_script)], stdout=tmp)
     print("About to run cheribuild on host '" + host + "' with the following arguments:", cheribuild_args)
     print("Note: file that will be run is located at", tmp.name)
-    tty_option = ["-tt"] if sys.__stdin__.isatty() else []
+    tty_option = ["-tt"] if sys.__stdin__ is not None and sys.__stdin__.isatty() else []
     if "-f" not in sys.argv:
         input("Press enter to continue...")
     # the bash script:

@@ -43,6 +43,8 @@ T = typing.TypeVar("T")
 if typing.TYPE_CHECKING:
     import argparse
 
+    from .chericonfig import CheriConfig
+
 
 class _LoadedConfigValue:
     """A simple class to hold the loaded value as well as the source (to handle relative paths correctly)"""
@@ -65,7 +67,9 @@ _ConfigType = typing.TypeVar("_ConfigType", bound=ConfigBase)
 
 class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
     # will be set later...
-    _cheri_config: _ConfigType
+    _cheri_config: "CheriConfig"
+    _parsed_args: typing.Any = None
+    _config_path: Optional[Path] = None
 
     option_handles: "dict[str, ConfigOptionHandle]" = {}
     _json: "dict[str, _LoadedConfigValue]" = {}
@@ -339,7 +343,7 @@ class ConfigOptionBase(AbstractConfigOption[T]):
         _owning_class=None,
         *,
         _xtarget: typing.Any = None,
-        _loader: "Optional[ConfigLoaderBase]" = None,
+        _loader: "ConfigLoaderBase",
         _fallback_names: "Optional[list[str]]" = None,
         _legacy_alias_names: "Optional[list[str]]" = None,
         is_fallback: bool = False,

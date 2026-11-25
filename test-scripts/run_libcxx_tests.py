@@ -109,6 +109,7 @@ def libcxx_main(
             # check that we don't get a conflict
             mp_debug(args, "Syncing shard ", shard_num, " with main process. Stage: assign SSH port")
             assert run_remote_lit_test.CURRENT_STAGE == run_remote_lit_test.MultiprocessStages.FINDING_SSH_PORT
+            assert ssh_port_queue is not None
             ssh_port_queue.put((args.ssh_port, shard_num))  # check that we don't get a conflict
             run_remote_lit_test.notify_main_process(
                 args,
@@ -155,7 +156,7 @@ def libcxx_main(
 
 
 class LitShardProcess(Process):
-    stage: Optional[run_remote_lit_test.MultiprocessStages] = None
+    stage: run_remote_lit_test.MultiprocessStages = run_remote_lit_test.MultiprocessStages.FINDING_SSH_PORT
     ssh_port = -1
     error_message = ""
 

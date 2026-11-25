@@ -235,7 +235,8 @@ if typing.TYPE_CHECKING:
     MixinBase = pexpect.spawn
 else:
     MixinBase = object
-PatternListType = Sequence[Union[str, typing.Pattern, type[pexpect.ExceptionPexpect]]]
+PatternType = Union[str, typing.Pattern, type[pexpect.ExceptionPexpect]]
+PatternListType = Sequence[PatternType]
 
 
 class CheriBSDSpawnMixin(MixinBase):
@@ -354,6 +355,8 @@ class CheriBSDSpawnMixin(MixinBase):
 
 
 class CheriBSDInstance(CheriBSDSpawnMixin, pexpect.spawn):
+    flush_interval: Optional[float] = None
+
     def __init__(self, xtarget: CrossCompileTarget, *args, config: ConfigBase, **kwargs):
         super().__init__(*args, **kwargs)
         self.xtarget = xtarget
@@ -364,7 +367,6 @@ class CheriBSDInstance(CheriBSDSpawnMixin, pexpect.spawn):
 class QemuCheriBSDInstance(CheriBSDInstance):
     EXIT_ON_KERNEL_PANIC = True
     shared_dirs: "list[SharedMount]"
-    flush_interval = None
 
     def __init__(
         self,
@@ -763,7 +765,7 @@ def checked_run_cheribsd_command(
     )
     cheri_trap_indices = tuple()
     error_output_index = None
-    results: PatternListType = [
+    results: list[PatternType] = [
         "__COMMAND SUCCESSFUL__",
         "__COMMAND FAILED__",
         PEXPECT_CONTINUATION_PROMPT_RE,
@@ -771,8 +773,8 @@ def checked_run_cheribsd_command(
     ]
     if not ignore_cheri_trap:
         cheri_trap_indices = (len(results), len(results) + 1)
-        results.append(CHERI_TRAP_MIPS)  # ty:ignore[invalid-argument-type]
-        results.append(CHERI_TRAP_RISCV)  # ty:ignore[invalid-argument-type]
+        results.append(CHERI_TRAP_MIPS)
+        results.append(CHERI_TRAP_RISCV)
     if error_output:
         error_output_index = len(results)
         results.append(error_output)
@@ -924,6 +926,7 @@ def start_dhclient(qemu: CheriBSDSpawnMixin, network_iface: str):
         if i == 0:  # Timeout
             qemu.failure("timeout awaiting dhclient ", str(qemu), exit=True)
     if i == 3:
+        assert isinstance(qemu.match, re.Match)
         bad_iface = qemu.match.group(1)
         qemu.expect_prompt(timeout=30)
         qemu.run("ifconfig -a")
@@ -1122,6 +1125,7 @@ def boot_and_login(
             if i == boot_messages.index(expected_kernel_abi_msg):
                 success(f"Booting correct kernel ABI: {expected_kernel_abi_msg}")
             else:
+                assert isinstance(child.match, re.Match)
                 child.failure(
                     f"Did not find expected kernel ABI message '{expected_kernel_abi_msg}',"
                     f" got '{child.match.group(0)}' instead.",

@@ -32,7 +32,7 @@ from pycheribuild.projects.cross.qt5 import BuildQtBase
 # noinspection PyProtectedMember
 from pycheribuild.projects.disk_image import BuildCheriBSDDiskImage, BuildDiskImageBase
 from pycheribuild.projects.project import Project
-from pycheribuild.projects.run_qemu import LaunchCheriBSD
+from pycheribuild.projects.run_qemu import LaunchCheriBSD, LaunchFreeBSDWithDefaultOptions
 
 # Override the default config loader:
 from pycheribuild.projects.simple_project import PerProjectConfigOption, SimpleProject
@@ -721,7 +721,7 @@ def test_config_file_include():
 def test_libcxxrt_dependency_path():
     # Test that we pick the correct libunwind path when building libcxxrt
     def check_libunwind_path(path, target_name):
-        tgt = _get_target_instance(target_name, config)
+        tgt = _get_target_instance(target_name, config, Project)
         for i in tgt.configure_args:
             if i.startswith("-DLIBUNWIND_PATH="):
                 assert i == ("-DLIBUNWIND_PATH=" + str(path)), tgt.configure_args
@@ -1145,7 +1145,9 @@ def test_default_build_dir(target: str, args: "list[str]", expected: str):
     # Check that the cheribsd build dir is correct
     config = _parse_arguments(args)
     t = target_manager.get_target(target, config=config, caller="test_default_arch")
-    builddir = t.get_or_create_project(None, config, caller=None).build_dir
+    project = t.get_or_create_project(None, config, caller=None)
+    assert isinstance(project, Project)
+    builddir = project.build_dir
     assert isinstance(builddir, Path)
     assert builddir.name == expected
 
@@ -1691,6 +1693,7 @@ def test_freebsd_disk_image_toolchain():
         "freebsd-with-default-options"
     ]
     # and _get_run_project should resolve to the correct run target (with arch suffix)
+    assert isinstance(project.target_info, FreeBSDTargetInfo)
     run_project = project.target_info._get_run_project(project.crosscompile_target, project)
     assert run_project.target == "run-freebsd-with-default-options-riscv64"
 
@@ -1698,8 +1701,10 @@ def test_freebsd_disk_image_toolchain():
 def test_run_freebsd_with_default_options():
     config = _parse_arguments([])
     run_target = "run-freebsd-with-default-options-riscv64"
-    project = _get_target_instance(run_target, config, SimpleProject)
+    project = _get_target_instance(run_target, config, LaunchFreeBSDWithDefaultOptions)
+    assert project._disk_image_class is not None
     assert project._disk_image_class.target == "disk-image-freebsd-with-default-options"
+    assert isinstance(project.target_info, FreeBSDTargetInfo)
     assert project.target_info._get_run_project(project.crosscompile_target, project).target == run_target
 
 

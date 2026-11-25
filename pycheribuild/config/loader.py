@@ -643,6 +643,7 @@ class JsonAndCommandLineConfigLoader(CommandLineConfigLoader):
         cheribuild_rootdir = Path(__file__).absolute().parent.parent.parent
         self._inferred_config_prefix = self.get_config_prefix()
         self.default_config_path = Path(cheribuild_rootdir, self._inferred_config_prefix + "cheribuild.json")
+        assert self.path_group is not None
         self.path_group.add_argument(
             "--config-file",
             metavar="FILE",
@@ -730,9 +731,11 @@ class JsonAndCommandLineConfigLoader(CommandLineConfigLoader):
             result = self.__load_json_with_comments(config_path)
         except Exception as e:
             error_message("Could not load config file ", config_path, ": ", e, sep="")
-            if not sys.__stdin__.isatty() or not input(
-                "Invalid config file " + str(config_path) + ". Continue? y/[N]"
-            ).lower().startswith("y"):
+            if (
+                sys.__stdin__ is None
+                or not sys.__stdin__.isatty()
+                or not input("Invalid config file " + str(config_path) + ". Continue? y/[N]").lower().startswith("y")
+            ):
                 raise
         include_value = result.get("#include")
         if include_value:
