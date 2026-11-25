@@ -1345,7 +1345,7 @@ class Project(SimpleProject):
         # Try to keep project files for IDEs and other dotfiles:
         self.run_cmd(git_clean_cmd, cwd=git_dir)
 
-    def clean(self) -> ThreadJoiner:
+    def clean(self) -> Optional[ThreadJoiner]:
         assert self.with_clean or self._force_clean
         # TODO: never use the source dir as a build dir (unfortunately mibench and elftoolchain won't work)
         # will have to check how well binutils and qemu work there

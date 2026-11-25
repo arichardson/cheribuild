@@ -28,6 +28,7 @@
 # OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 # SUCH DAMAGE.
 from pathlib import Path
+from typing import Optional
 
 from .project import CrossCompileTarget, DefaultInstallDir, GitRepository, Project
 from .simple_project import OptionalPathConfigOption
@@ -77,7 +78,7 @@ class BuildGo(Project):
             cmd += ["-v"]
         self.run_cmd(cmd, cwd=self.make_dir, env=env)
 
-    def clean(self) -> ThreadJoiner:
+    def clean(self) -> Optional[ThreadJoiner]:
         if (self.bin_dir / "go").exists():
             self.run_cmd("bash clean.bash".split(), cwd=self.make_dir)
         self.clean_directory(self.goroot_dir)

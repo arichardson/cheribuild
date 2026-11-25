@@ -77,7 +77,9 @@ url = "https://pypi.org/simple"
 default = true
 
 [tool.pyrefly.errors]
-# bad-override would cause lots of churn
+# Subclasses intentionally override ConfigOptionDescriptor attributes with plain constants
+# to disable CLI options, and narrow mutable class attributes like `repository`.
+# Method override signatures are checked by `ty`'s `invalid-method-override = "error"`.
 bad-override = "ignore"
 missing-attribute = "error"
 no-access = "error"

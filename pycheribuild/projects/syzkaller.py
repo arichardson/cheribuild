@@ -31,6 +31,7 @@
 
 import json
 from pathlib import Path
+from typing import Optional
 
 from .build_qemu import BuildQEMU
 from .cross.cheribsd import BuildCHERIBSD, CheriBSDConfigTable, ConfigPlatform
@@ -149,7 +150,7 @@ class BuildSyzkaller(CrossCompileProject):
                 if fpath.is_file():
                     self.install_file(fpath, syz_remote_install / fpath.name, mode=0o755)
 
-    def clean(self) -> ThreadJoiner:
+    def clean(self) -> Optional[ThreadJoiner]:
         self.run_cmd(["chmod", "-R", "u+w", self.build_dir])
         self.run_make("clean", parallel=False, cwd=self.source_dir)
         joiner = super().clean()

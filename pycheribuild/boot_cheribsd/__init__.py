@@ -169,13 +169,14 @@ class PretendSpawn(pexpect.spawn):
     def interact(self, escape_character=chr(29), input_filter=None, output_filter=None):
         info("Interacting with (fake) ", coloured(AnsiColour.yellow, commandline_to_str(self.cmd)))
 
-    def sendcontrol(self, char):
+    def sendcontrol(self, char) -> int:
         info(
             "Sending ",
             coloured(AnsiColour.yellow, "CTRL+", char),
             coloured(AnsiColour.blue, " to (fake) "),
             coloured(AnsiColour.yellow, commandline_to_str(self.cmd)),
         )
+        return 0
 
     def sendline(self, s=""):
         info(
@@ -902,9 +903,11 @@ class FakeQemuSpawn(QemuCheriBSDInstance):
             return 1
         return 0
 
-    def expect_prompt(self, *args, **kwargs):
+    def expect_prompt(
+        self, timeout=-1, timeout_msg="timeout waiting for prompt", ignore_timeout=False, **kwargs
+    ) -> int:
         info("Expecting prompt")
-        return
+        return 0
 
     def flush(self):
         pass

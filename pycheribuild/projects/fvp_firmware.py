@@ -286,8 +286,9 @@ class BuildMorelloUEFI(MorelloFirmwareBase):
         )
 
     def clean(self):
-        super().clean()
+        result = super().clean()
         self._git_clean_source_dir(self.source_dir / "edk2-platforms")
+        return result
 
     @property
     def build_mode(self):

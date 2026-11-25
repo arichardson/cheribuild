@@ -18,7 +18,7 @@ import subprocess
 import threading
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Union
+from typing import Optional, Union
 
 from .cheri_microkit import BuildCheriMicrokit
 from .crosscompileproject import CompilationTargets, CrossCompileProject, DefaultInstallDir, GitRepository
@@ -113,7 +113,7 @@ class BuildCheriseL4Excercises(CrossCompileProject):
         # Nothing to install for this project (images output to install dir).
         return
 
-    def clean(self) -> ThreadJoiner:
+    def clean(self) -> Optional[ThreadJoiner]:
         self.clean_directory(self.source_dir / "build")
         return super().clean()
 

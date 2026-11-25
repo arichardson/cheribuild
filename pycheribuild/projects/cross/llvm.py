@@ -352,7 +352,7 @@ class BuildLLVMBase(CMakeProject):
             self.add_cmake_options(LLVM_ENABLE_LTO=True)
         return True
 
-    def clean(self) -> ThreadJoiner:
+    def clean(self) -> Optional[ThreadJoiner]:
         # TODO: probably fine if LLVM is the only target to be built
         # Warn before cleaning LLVM to avoid wasted CPU cycles
         if not self.query_yes_no(
