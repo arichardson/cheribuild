@@ -172,11 +172,13 @@ class KernelConfigFactory:
         self,
         platforms: "set[ConfigPlatform]",
         kernel_abi: KernelABI,
-        mfsroot=False,
-        fuzzing=False,
-        benchmark=False,
         default=False,
         nocaprevoke=False,
+        mfsroot=False,
+        debug=False,
+        benchmark=False,
+        fuzzing=False,
+        fett=False,
     ):
         flags = []
         if mfsroot:

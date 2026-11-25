@@ -6,6 +6,7 @@ from ..project import (
     MakeOptions,
 )
 from ...config.compilation_targets import CompilationTargets
+from ...utils import ThreadJoiner
 
 
 class BuildDrmKMod(CrossCompileProject):
@@ -32,7 +33,7 @@ class BuildDrmKMod(CrossCompileProject):
         self.kernel_make_args = self.freebsd_project.kernel_make_args_for_config(kernconfs, extra_make_args)
         assert self.kernel_make_args.kind == MakeCommandKind.BsdMake
 
-    def clean(self, **kwargs) -> None:
+    def clean(self, **kwargs) -> ThreadJoiner:
         # TODO: use buildenv and only build the kernel modules...
         if self.use_buildenv:
             self.info("Cleaning drm-kmod modules for configs:", self.freebsd_project.kernconf_list())
@@ -45,6 +46,7 @@ class BuildDrmKMod(CrossCompileProject):
             )
         else:
             self.info("Clean not supported yet")
+        return ThreadJoiner(None)
 
     def compile(self, **kwargs) -> None:
         # TODO: use buildenv and only build the kernel modules...

@@ -141,7 +141,7 @@ class BuildFreeRTOS(CrossCompileAutotoolsProject):
             self.source_dir / str("FreeRTOS/Demo/" + self.demo + "/" + self.demo + self.demo_app + ".elf"),
         )
 
-    def configure(self):
+    def configure(self, **kwargs):
         pass
 
     def needs_configure(self):

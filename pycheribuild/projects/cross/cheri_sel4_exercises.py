@@ -27,6 +27,7 @@ from ..project import ComputedDefaultValue
 from ..run_qemu import LaunchQEMUBase
 from ..simple_project import StringConfigOption
 from ...qemu_utils import QemuOptions
+from ...utils import ThreadJoiner
 
 # -------------------------------------------------------------------------
 # Constants
@@ -106,9 +107,9 @@ class BuildCheriseL4Excercises(CrossCompileProject):
         # Nothing to install for this project (images output to install dir).
         return
 
-    def clean(self) -> None:
+    def clean(self) -> ThreadJoiner:
         self.clean_directory(self.source_dir / "build")
-        super().clean()
+        return super().clean()
 
     # ------------------------------------------------------------------
     # Internal helpers (paths/tools)

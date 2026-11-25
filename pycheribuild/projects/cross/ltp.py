@@ -50,16 +50,16 @@ class BuildLTP(CrossCompileAutotoolsProject):
     make_kind = MakeCommandKind.GnuMake
     default_install_dir = DefaultInstallDir.ROOTFS_LOCALBASE
 
-    def configure(self) -> None:
+    def configure(self, **kwargs) -> None:
         pass
 
     def needs_configure(self):
         return False
 
-    def compile(self) -> None:
+    def compile(self, **kwargs) -> None:
         pass
 
-    def install(self) -> None:
+    def install(self, **kwargs) -> None:
         compflags = [*self.essential_compiler_and_linker_flags]
         compflags += ["--sysroot", str(self.install_dir)]
         compflags += ["-isystem", str(self.install_dir / "usr/include")]

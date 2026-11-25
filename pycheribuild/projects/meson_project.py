@@ -151,10 +151,10 @@ class MesonProject(_CMakeAndMesonSharedLogic):
     def needs_configure(self) -> bool:
         return not (self.build_dir / "build.ninja").exists()
 
-    def _toolchain_file_list_to_str(self, values: "list[Union[str, Path]]") -> str:
+    def _toolchain_file_list_to_str(self, value: "Sequence[Union[str, Path]]") -> str:
         # The meson toolchain file uses python-style lists
-        assert all(isinstance(x, (str, Path)) for x in values), "All values should be strings/Paths: " + str(values)
-        return str(list(map(str, values)))
+        assert all(isinstance(x, (str, Path)) for x in value), "All values should be strings/Paths: " + str(value)
+        return str(list(map(str, value)))
 
     def _bool_to_str(self, value: bool) -> str:
         return "true" if value else "false"

@@ -301,7 +301,7 @@ class BuildCheriMicrokit(CrossCompileAutotoolsProject):
         except Exception:
             return False
 
-    def configure(self):
+    def configure(self, **kwargs):
         venv_path = Path(self.source_dir) / "pyenv"
         req_file = Path(self.source_dir) / "requirements.txt"
         if not self.is_virtualenv_ready(venv_path, req_file):

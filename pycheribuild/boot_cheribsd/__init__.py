@@ -150,7 +150,7 @@ class PretendSpawn(pexpect.spawn):
                 return i
         return 0
 
-    def expect_exact(self, pattern_list, pretend_result=None, **kw):
+    def expect_exact(self, pattern_list, timeout=-1, searchwindowsize=-1, async_=False, *, pretend_result=None, **kw):
         if pretend_result:
             return pretend_result
         # Never return TIMEOUT in pretend mode
@@ -259,25 +259,40 @@ class CheriBSDSpawnMixin(MixinBase):
 
     def expect(
         self,
-        patterns: PatternListType,
+        pattern: PatternListType,
         timeout=-1,
+        searchwindowsize=-1,
+        async_=False,
+        *,
         pretend_result=None,
         ignore_timeout=False,
         log_patterns=True,
         timeout_msg="timeout",
         **kwargs,
     ) -> int:
-        assert isinstance(patterns, list), "expected list and not " + str(patterns)
+        assert isinstance(pattern, list), "expected list and not " + str(pattern)
         if log_patterns:
-            info("Expecting regex ", coloured(AnsiColour.cyan, str(patterns)))
+            info("Expecting regex ", coloured(AnsiColour.cyan, str(pattern)))
+        if isinstance(self, PretendSpawn):
+            kwargs["pretend_result"] = pretend_result
         return self._expect_and_handle_panic_impl(
-            patterns, timeout_msg, ignore_timeout=ignore_timeout, timeout=timeout, expect_fn=super().expect, **kwargs
+            pattern,
+            timeout_msg,
+            ignore_timeout=ignore_timeout,
+            timeout=timeout,
+            searchwindowsize=searchwindowsize,
+            async_=async_,
+            expect_fn=super().expect,
+            **kwargs,
         )
 
     def expect_exact(
         self,
         pattern_list: PatternListType,
         timeout=-1,
+        searchwindowsize=-1,
+        async_=False,
+        *,
         pretend_result=None,
         ignore_timeout=False,
         log_patterns=True,
@@ -287,10 +302,14 @@ class CheriBSDSpawnMixin(MixinBase):
         assert isinstance(pattern_list, list), "expected list and not " + str(pattern_list)
         if log_patterns:
             info("Expecting literal ", coloured(AnsiColour.blue, str(pattern_list)))
+        if isinstance(self, PretendSpawn):
+            kwargs["pretend_result"] = pretend_result
         return self._expect_and_handle_panic_impl(
             pattern_list,
             timeout_msg,
             timeout=timeout,
+            searchwindowsize=searchwindowsize,
+            async_=async_,
             ignore_timeout=ignore_timeout,
             expect_fn=super().expect_exact,
             **kwargs,

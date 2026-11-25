@@ -75,9 +75,9 @@ class BuildGit(CrossCompileAutotoolsProject):
                 uname_V="FreeBSD 14.0-CURRENT GENERIC ",
             )
 
-    def configure(self):
+    def configure(self, **kwargs):
         self.run_make("configure", cwd=self.source_dir)
-        super().configure()
+        super().configure(**kwargs)
 
     def compile(self, **kwargs):
         super().compile(**kwargs)

@@ -320,3 +320,37 @@ def test_busybox_collect_initramfs_paths(tmp_path: Path):
     collected = set(BuildBusyBox.collect_initramfs_paths(tmp_path))
     for rel_file, should_include in files:
         assert (rel_file in collected) == should_include, rel_file
+
+
+def test_cheribsd_spawn_expect_does_not_forward_pretend_result(monkeypatch):
+    root = Path(__file__).resolve().parent.parent
+    monkeypatch.syspath_prepend(str(root / "3rdparty/ptyprocess"))
+    monkeypatch.syspath_prepend(str(root / "3rdparty/pexpect"))
+
+    from pycheribuild.boot_cheribsd import CheriBSDInstance, CheriBSDSpawnMixin, PretendSpawn
+    from pycheribuild.utils import ConfigBase
+
+    cfg = ConfigBase(pretend=False, verbose=False, quiet=True, force=False)
+    child = CheriBSDInstance(
+        CompilationTargets.CHERIBSD_RISCV_XCHERI_PURECAP,
+        "/bin/sh",
+        ["-c", "printf 'hello\\nworld\\n'"],
+        config=cfg,
+        encoding="utf-8",
+        timeout=5,
+    )
+    try:
+        assert child.expect(["hello"], pretend_result=0, log_patterns=False) == 0
+        assert child.expect_exact(["world"], pretend_result=0, log_patterns=False) == 0
+    finally:
+        child.close()
+
+    class _PretendMixinSpawn(CheriBSDSpawnMixin, PretendSpawn):
+        pass
+
+    pretend_child = _PretendMixinSpawn("echo", ["unused"])
+    try:
+        assert pretend_child.expect(["a", "b"], pretend_result=1, log_patterns=False) == 1
+        assert pretend_child.expect_exact(["a", "b"], pretend_result=1, log_patterns=False) == 1
+    finally:
+        pretend_child.close()

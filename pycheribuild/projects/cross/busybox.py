@@ -253,7 +253,7 @@ class BuildMorelloBusyBox(BuildBusyBox):
             LD=self.commandline_to_str([self.CC, *self.essential_compiler_and_linker_flags, "--unwindlib=none"])
         )
 
-    def configure(self) -> None:
+    def configure(self, **kwargs) -> None:
         self.run_make("morello_busybox_defconfig", cwd=self.source_dir)
 
 
@@ -263,5 +263,5 @@ class BuildAllianceBusyBox(BuildBusyBox):
     _supported_architectures = CompilationTargets.ALL_CHERI_LINUX_TARGETS
     _default_architecture = CompilationTargets.CHERI_LINUX_MORELLO_PURECAP
 
-    def configure(self) -> None:
+    def configure(self, **kwargs) -> None:
         self.run_make("morello_busybox_defconfig", cwd=self.source_dir)

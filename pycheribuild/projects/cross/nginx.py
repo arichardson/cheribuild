@@ -80,7 +80,7 @@ class BuildNginx(CrossCompileAutotoolsProject):
     def needs_configure(self):
         return not (self.build_dir / "Makefile").exists()
 
-    def configure(self):
+    def configure(self, **kwargs):
         if self.should_include_debug_info:
             self.configure_args.append("--with-debug")
         self.configure_args.extend(

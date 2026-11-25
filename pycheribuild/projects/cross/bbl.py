@@ -185,8 +185,8 @@ class BuildBBLNoPayload(BuildBBLBase):
         as_string="$SDK_ROOT/bbl/riscv{32,64}{,-purecap}",
     )
 
-    def install(self):
-        super().install()
+    def install(self, **kwargs):
+        super().install(**kwargs)
         # Only install BuildBBLNoPayload as the QEMU bios and not the GFE version by checking build_dir_suffix
         if self.crosscompile_target.is_cheri_purecap() and not self.build_dir_suffix:
             # Install into the QEMU firware directory so that `-bios default` works
