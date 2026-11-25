@@ -626,8 +626,9 @@ class FreeBSDTargetInfo(_ClangBasedTargetInfo):
         build_dir: Optional[Path] = getattr(self.project, "build_dir", None)
         if mount_builddir and build_dir is not None and not has_test_extra_arg_override("--build-dir"):
             cmd.extend(["--build-dir", build_dir])
-        if mount_sourcedir and self.project.source_dir and not has_test_extra_arg_override("--source-dir"):
-            cmd.extend(["--source-dir", self.project.source_dir])
+        source_dir: Optional[Path] = getattr(self.project, "source_dir", None)
+        if mount_sourcedir and source_dir is not None and not has_test_extra_arg_override("--source-dir"):
+            cmd.extend(["--source-dir", source_dir])
         if mount_sysroot and not has_test_extra_arg_override("--sysroot-dir"):
             cmd.extend(["--sysroot-dir", self.sysroot_dir])
         if mount_installdir:

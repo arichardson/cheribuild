@@ -185,19 +185,13 @@ class SimpleProject(FileSystemUtils, ABC):
     # skip_toolchain_dependencies can be set to true for target aliases to skip the toolchain dependecies by default.
     # For example, when running "cheribuild.py morello-firmware --clean" we don't want to also do a clean build of LLVM.
     skip_toolchain_dependencies: bool = False
-    is_alias: bool = False
     is_sdk_target: bool = False  # for --skip-sdk
     # Set to true to omit the extra -<os> suffix in target names (otherwise we would end up with targets such as
     # freebsd-freebsd-amd64, etc.)
     include_os_in_target_suffix: bool = True
-    source_dir = None
-    install_dir: Optional[Path] = None
     build_dir_suffix: str = ""  # add a suffix to the build dir (e.g. for freebsd-with-bootstrap-clang)
     use_asan = False
-    use_msan = False
     add_build_dir_suffix_for_native: bool = False  # Whether to add -native to the native build dir
-    build_in_source_dir: bool = False  # For projects that can't build in the source dir
-    build_via_symlink_farm: bool = False  # Create source symlink farm to work around lack of out-of-tree build support
     # Whether to hide the options from the default --help output (only add to --help-hidden)
     hide_options_from_help: bool = False
     # Default to NATIVE only
@@ -1551,7 +1545,6 @@ class FakeProject(SimpleProject):
 class TargetAlias(SimpleProject):
     do_not_add_to_targets: bool = True
     dependencies_must_be_built: bool = False
-    is_alias: bool = True
 
     def process(self) -> None:
         dependencies: Union[tuple[str, ...], Callable[[CheriConfig], tuple[str, ...]]] = self.dependencies

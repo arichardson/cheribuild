@@ -31,6 +31,7 @@ import os
 import shutil
 import tempfile
 import typing
+from abc import ABC
 from collections.abc import Sequence
 from pathlib import Path
 from subprocess import CalledProcessError
@@ -46,12 +47,14 @@ from ..targets import target_manager
 from ..utils import AnsiColour, OSInfo, ThreadJoiner, coloured
 
 if typing.TYPE_CHECKING:
-    _MixinBase = Project
+    _MixinBase = SimpleProject
 else:
-    _MixinBase = object
+    # Empty class (not object) so OpamMixin can inherit from both this and ABC without MRO conflict.
+    class _MixinBase:
+        pass
 
 
-class OpamMixin(_MixinBase):
+class OpamMixin(_MixinBase, ABC):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # We use 5.3.0 to work around incompatibility of latest release of bisect_ppx with 5.4.1
@@ -130,7 +133,7 @@ class OpamMixin(_MixinBase):
 
     def _run_in_ocaml_env_prepare(self, cwd=None) -> "tuple[dict[str, Union[str, int, Path]], Path]":
         if cwd is None:
-            cwd = self.source_dir if getattr(self, "source_dir") else Path("/")
+            cwd = self.source_dir if isinstance(self, Project) else Path("/")
 
         self._ensure_correct_switch()
         opam_env: dict[str, Union[str, int, Path]] = dict(

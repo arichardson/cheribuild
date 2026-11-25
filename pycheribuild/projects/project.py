@@ -124,10 +124,6 @@ __all__ = [
 CompilerLanguage = Literal["c", "c++", "asm"]
 
 
-def install_dir_not_specified(_: CheriConfig, project: "Project"):
-    raise RuntimeError("install_dir_not_specified! dummy impl must not be called: " + str(project))
-
-
 def _default_build_dir(_: CheriConfig, project: "Project") -> Optional[Path]:
     assert isinstance(project, Project)
     if project._build_dir is not None and isinstance(project._build_dir, ReuseOtherProjectBuildDir):
@@ -417,6 +413,8 @@ class Project(SimpleProject):
     skip_git_submodules: bool = False
     compile_db_requires_bear: bool = True
     do_not_add_to_targets: bool = True
+    build_in_source_dir: bool = False  # For projects that can't build outside the source dir
+    build_via_symlink_farm: bool = False  # Create source symlink farm to work around lack of out-of-tree build support
     set_pkg_config_path: bool = True  # set the PKG_CONFIG_* environment variables when building
     can_run_parallel_install: bool = False  # Most projects don't work well with parallel installation
     default_source_dir: ComputedDefaultValue[Path] = ComputedDefaultValue(

@@ -1232,7 +1232,7 @@ def test_default_rootfs_and_sysroot_dir(target: str, args: "list[str]", expected
 
 def _check_source_dir(target: str, expected: str, config_file: bytes, cmdline: "list[str]"):
     config = _parse_config_file_and_args(config_file, *cmdline)
-    project = _get_target_instance(target, config)
+    project = _get_target_instance(target, config, Project)
     # noinspection PyProtectedMember
     assert str(project.source_dir) == expected
 
@@ -1285,38 +1285,51 @@ def test_source_dir_option_when_reusing_git_repo():
     """Passing the --foo/source-dir=/some/path should also work if the target reuses another target's source dir"""
     # By default, compiler-rt-native should reuse the LLVM source dir.
     config = _parse_config_file_and_args(b'{ "llvm/source-directory": "/custom/llvm/dir" }')
-    assert str(_get_target_instance("llvm-native", config).source_dir) == "/custom/llvm/dir"
-    assert str(_get_target_instance("compiler-rt-native", config).source_dir) == "/custom/llvm/dir/compiler-rt"
-    assert str(_get_target_instance("compiler-rt-riscv64", config).source_dir) == "/custom/llvm/dir/compiler-rt"
+    assert str(_get_target_instance("llvm-native", config, Project).source_dir) == "/custom/llvm/dir"
+    assert str(_get_target_instance("compiler-rt-native", config, Project).source_dir) == "/custom/llvm/dir/compiler-rt"
+    assert (
+        str(_get_target_instance("compiler-rt-riscv64", config, Project).source_dir) == "/custom/llvm/dir/compiler-rt"
+    )
 
     # An explicit override should have priority:
     config = _parse_config_file_and_args(
         b'{ "llvm/source-directory": "/custom/llvm/dir2"}',
         "--compiler-rt/source-directory=/custom/compiler-rt/dir2",
     )
-    assert str(_get_target_instance("llvm-native", config).source_dir) == "/custom/llvm/dir2"
-    assert str(_get_target_instance("compiler-rt-native", config).source_dir) == "/custom/compiler-rt/dir2"
-    assert str(_get_target_instance("compiler-rt-riscv64", config).source_dir) == "/custom/compiler-rt/dir2"
+    assert str(_get_target_instance("llvm-native", config, Project).source_dir) == "/custom/llvm/dir2"
+    assert str(_get_target_instance("compiler-rt-native", config, Project).source_dir) == "/custom/compiler-rt/dir2"
+    assert str(_get_target_instance("compiler-rt-riscv64", config, Project).source_dir) == "/custom/compiler-rt/dir2"
 
     # Same again just with the -native suffix:
     config = _parse_config_file_and_args(
         b'{ "llvm-native/source-directory": "/custom/llvm/dir3",  "source-root": "/foo" }',
         "--compiler-rt-native/source-directory=/custom/compiler-rt/dir3",
     )
-    assert str(_get_target_instance("llvm-native", config).source_dir) == "/custom/llvm/dir3"
-    assert str(_get_target_instance("compiler-rt-native", config).source_dir) == "/custom/compiler-rt/dir3"
+    assert str(_get_target_instance("llvm-native", config, Project).source_dir) == "/custom/llvm/dir3"
+    assert str(_get_target_instance("compiler-rt-native", config, Project).source_dir) == "/custom/compiler-rt/dir3"
     # compiler-rt-riscv64 uses the default path (llvm-native source), since we only changed compiler-rt-native:
-    assert str(_get_target_instance("compiler-rt-riscv64", config).source_dir) == "/custom/llvm/dir3/compiler-rt"
+    assert (
+        str(_get_target_instance("compiler-rt-riscv64", config, Project).source_dir) == "/custom/llvm/dir3/compiler-rt"
+    )
 
     # Check that cheribsd-mfs-root-kernel reused the cheribsd source dir
-    assert str(_get_target_instance("cheribsd-mfs-root-kernel-riscv64-purecap", config).source_dir) == "/foo/cheribsd"
-    assert str(_get_target_instance("cheribsd-mfs-root-kernel-riscv64-hybrid", config).source_dir) == "/foo/cheribsd"
+    assert (
+        str(_get_target_instance("cheribsd-mfs-root-kernel-riscv64-purecap", config, Project).source_dir)
+        == "/foo/cheribsd"
+    )
+    assert (
+        str(_get_target_instance("cheribsd-mfs-root-kernel-riscv64-hybrid", config, Project).source_dir)
+        == "/foo/cheribsd"
+    )
     config = _parse_config_file_and_args(
         b'{ "cheribsd-riscv64-purecap/source-directory": "/custom/cheribsd-riscv-dir",  "source-root": "/foo" }',
     )
-    assert str(_get_target_instance("cheribsd-mfs-root-kernel-riscv64-hybrid", config).source_dir) == "/foo/cheribsd"
     assert (
-        str(_get_target_instance("cheribsd-mfs-root-kernel-riscv64-purecap", config).source_dir)
+        str(_get_target_instance("cheribsd-mfs-root-kernel-riscv64-hybrid", config, Project).source_dir)
+        == "/foo/cheribsd"
+    )
+    assert (
+        str(_get_target_instance("cheribsd-mfs-root-kernel-riscv64-purecap", config, Project).source_dir)
         == "/custom/cheribsd-riscv-dir"
     )
 
