@@ -40,7 +40,7 @@ from enum import Enum
 from functools import cached_property
 from pathlib import Path
 from types import MappingProxyType
-from typing import Optional
+from typing import Callable, Optional
 
 from .computed_default_value import ComputedDefaultValue
 from .config_loader_base import (
@@ -66,6 +66,9 @@ from ..utils import (
     status_update,
     warning_message,
 )
+
+if typing.TYPE_CHECKING:  # no-combine
+    from ..projects.simple_project import SimpleProject  # no-combine
 
 
 class BuildType(Enum):
@@ -766,6 +769,7 @@ class CheriConfig(ConfigBase, metaclass=ABCMeta):
         self.mips_cheri_bits = 128  # Backwards compat
         self.local_arm_none_eabi_toolchain_relpath = Path("arm-none-eabi-sdk")
         self.targets: list[str] = []
+        self._install_dir_override: Optional[Callable[[SimpleProject], None]] = None
 
     def load(self) -> None:
         self.loader.load()

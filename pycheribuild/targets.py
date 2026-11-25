@@ -151,6 +151,8 @@ class Target(TargetBase):
     ) -> "SimpleProject":
         if self.__project is None:
             self.__project = self.create_project(config)
+            if config._install_dir_override is not None:
+                config._install_dir_override(self.__project)
         assert self.__project is not None
         return self.__project
 

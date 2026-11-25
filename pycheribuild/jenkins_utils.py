@@ -36,9 +36,9 @@ from .config.chericonfig import CheriConfig
 from .config.jenkinsconfig import JenkinsConfig
 from .config.loader import CommandLineConfigOption
 from .config.target_info import CrossCompileTarget
-from .projects.project import ComputedDefaultValue, Project
+from .projects.project import Project
 from .projects.simple_project import SimpleProject
-from .targets import Target, TargetBase, target_manager
+from .targets import Target, target_manager
 from .utils import fatal_error, status_update
 
 
@@ -50,98 +50,62 @@ def default_install_prefix(xtarget: CrossCompileTarget, cheri_config: CheriConfi
 
 @contextlib.contextmanager
 def jenkins_override_install_dirs_hack(cheri_config: CheriConfig, install_prefix_arg: Optional[Path]):
-    # Ugly workaround to override all install dirs to go to the tarball
-    all_targets = [
-        x
-        for x in target_manager.targets(cheri_config)
-        if isinstance(x, Target) and issubclass(x.project_class, Project)
-    ]
+    # Override install dirs lazily right after storing Target.__project (post-__init__ so subclass invariants
+    # such as BuildNewlib still see normal defaults and self-referential lookups do not re-enter create_project).
+    sysroot_target_names: set[str] = set()
     if isinstance(cheri_config, JenkinsConfig):
-        sysroot_targets = [
-            target_manager.get_chosen_target(cheri_config, target_name)
-            for target_name in cheri_config.sysroot_install_dir_targets
-        ]
-    else:
-        sysroot_targets = []
+        for target_name in cheri_config.sysroot_install_dir_targets:
+            target = target_manager.get_chosen_target(cheri_config, target_name)
+            if target.xtarget.is_native():
+                fatal_error("Cannot use non-existent sysroot for native target", target.name, pretend=False)
+            sysroot_target_names.add(target.get_real_target(None, cheri_config).name)
 
-    for target in sysroot_targets:
-        if target.xtarget.is_native():
-            fatal_error("Cannot use non-existent sysroot for native target", target.name, pretend=False)
-
-    def expected_install_root(p: SimpleProject, tgt: TargetBase) -> Path:
-        if tgt in sysroot_targets:
-            return p.target_info.sysroot_dir
-        else:
-            return cheri_config.output_root
-
-    def expected_install_prefix(tgt: TargetBase) -> Path:
-        if install_prefix_arg is None:
-            if tgt.project_class.is_rootfs_target:
-                return Path("/")
-            return default_install_prefix(tgt.xtarget, cheri_config)
-        else:
-            return install_prefix_arg
-
-    def expected_install_path(p: SimpleProject, tgt: TargetBase) -> Path:
-        root_dir = expected_install_root(p, tgt)
-        install_prefix = expected_install_prefix(tgt)
-        return Path(f"{root_dir}{install_prefix}")
-
-    # Save original class-level defaults to restore them later
-    unique_classes = list(dict.fromkeys(target.project_class for target in all_targets))
-    original_fns = {
-        cls: cls.__dict__["_default_install_dir_fn"]
-        for cls in unique_classes
-        if "_default_install_dir_fn" in cls.__dict__
-    }
-
-    override_fn = ComputedDefaultValue(
-        function=lambda config, p: expected_install_path(p, target_manager.get_target_raw(p.target)),
-        as_string="",
-    )
-    for cls in unique_classes:
-        assert issubclass(cls, Project)
-        cls._default_install_dir_fn = override_fn
-
-    try:
-        Target.instantiating_targets_should_warn = False
-        # Now that we have set the _install_dir member, override the prefix/destdir after instantiating.
-        for target in all_targets:
-            # noinspection PyProtectedMember
-            project = target._get_or_create_project_no_setup(cheri_config)
-            assert isinstance(project, Project)
-            # noinspection PyProtectedMember
-            i = project._get_config_option("_install_dir")
-            assert isinstance(i, CommandLineConfigOption)
-            # But don't change it if it was specified on the command line. Note: This also does the config
-            # inheritance: i.e. setting --cheribsd/install-dir will also affect cheribsd-cheri/cheribsd-mips
-            try:
-                from_cmdline: Optional[Path] = i.load_option(cheri_config, project, raise_err_if_default=True)
-            except ValueError:
-                from_cmdline = None
-            if from_cmdline is not None:
-                status_update("Install directory for", target.name, "was specified on commandline:", from_cmdline)
-                project._install_dir = from_cmdline
-            else:
-                project._install_dir = expected_install_root(project, target)
-                project._check_install_dir_conflict = False
-                # Using "/" as the install prefix results inconsistently prefixing some paths with '/usr/'.
-                # To avoid this, just use the full install path as the prefix.
-                if expected_install_prefix(target) == Path("/"):
-                    project._install_prefix = expected_install_path(project, target)
-                    project.destdir = Path("/")
-                else:
-                    project._install_prefix = expected_install_prefix(target)
-                    project.destdir = expected_install_root(project, target)
-                assert project.real_install_root_dir == expected_install_path(project, target)
+    def _override_project_install_dir(project: SimpleProject) -> None:
+        if not isinstance(project, Project):
+            return
+        # noinspection PyProtectedMember
+        opt = project._get_config_option("_install_dir")
+        assert isinstance(opt, CommandLineConfigOption)
+        # Don't change it if it was specified on the command line (including inherited fallbacks such as
+        # --cheribsd/install-dir affecting cheribsd-riscv64-purecap).
+        try:
+            from_cmdline: Optional[Path] = opt.load_option(cheri_config, project, raise_err_if_default=True)
+        except ValueError:
+            from_cmdline = None
+        if from_cmdline is not None:
+            status_update("Install directory for", project.target, "was specified on commandline:", from_cmdline)
+            project._install_dir = from_cmdline
             assert isinstance(inspect.getattr_static(project, "_install_dir"), Path)
+            return
 
+        install_root = (
+            project.target_info.sysroot_dir if project.target in sysroot_target_names else cheri_config.output_root
+        )
+        if install_prefix_arg is not None:
+            install_prefix = install_prefix_arg
+        elif project.is_rootfs_target:
+            install_prefix = Path("/")
+        else:
+            install_prefix = default_install_prefix(project.crosscompile_target, cheri_config)
+        install_path = Path(f"{install_root}{install_prefix}")
+
+        project._install_dir = install_root
+        project._check_install_dir_conflict = False
+        # Using "/" as the install prefix results in inconsistently prefixing some paths with '/usr/'.
+        # To avoid this, just use the full install path as the prefix.
+        if install_prefix == Path("/"):
+            project._install_prefix = install_path
+            project.destdir = Path("/")
+        else:
+            project._install_prefix = install_prefix
+            project.destdir = install_root
+        assert project.real_install_root_dir == install_path
+        assert isinstance(inspect.getattr_static(project, "_install_dir"), Path)
+
+    prev_override = cheri_config._install_dir_override
+    cheri_config._install_dir_override = _override_project_install_dir
+    Target.instantiating_targets_should_warn = False
+    try:
         yield
     finally:
-        # Restore original class-level defaults to avoid test pollution
-        for cls in unique_classes:
-            assert issubclass(cls, Project)
-            if cls in original_fns:
-                cls._default_install_dir_fn = original_fns[cls]
-            elif "_default_install_dir_fn" in cls.__dict__:
-                delattr(cls, "_default_install_dir_fn")
+        cheri_config._install_dir_override = prev_override
