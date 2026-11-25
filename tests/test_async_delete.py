@@ -12,6 +12,7 @@ from pycheribuild.projects.project import DefaultInstallDir, ExternallyManagedSo
 
 # noinspection PyTypeChecker
 class MockProject(Project):
+    config: MockConfig
     do_not_add_to_targets = True
     target = "FAKE"
     default_directory_basename = "FAKE"

@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from pycheribuild.config.chericonfig import CheribuildActionEnum, CheriConfig
+from pycheribuild.config.config_loader_base import ConfigGroup, ListConfigOption
 from pycheribuild.config.loader import DefaultValueOnlyConfigLoader
 from pycheribuild.targets import Target
 
@@ -21,10 +22,21 @@ class MockActions(CheribuildActionEnum):
 
 
 class MockConfig(CheriConfig):
+    action = ListConfigOption(
+        "action",
+        element_type=MockActions,
+        action="append",
+        default=[MockActions.PLACEHOLDER],
+        help_hidden=True,
+        help="The action to perform by cheribuild",
+        group=ConfigGroup.ACTION,
+        cli_only=True,
+    )
+
     def __init__(self, source_root: Path, pretend=True):  # allow overriding pretend for the async_delete test
         self.fake_loader = DefaultValueOnlyConfigLoader()
         self.fake_loader._parsed_args = MockArgs()
-        super().__init__(self.fake_loader, action_class=MockActions, default_action=MockActions.PLACEHOLDER)
+        super().__init__(self.fake_loader, action_class=MockActions)
         self.source_root = source_root
         self.build_root = source_root / "build"
         self.output_root = source_root / "output"

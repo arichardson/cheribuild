@@ -47,7 +47,6 @@ from .colour import AnsiColour, coloured
 __all__ = [
     "AnsiColour",
     "ConfigBase",
-    "DoNotUseInIfStmt",
     "InstallInstructions",
     "OSInfo",
     "SafeDict",
@@ -81,28 +80,30 @@ if sys.version_info < (3, 9, 0):  # noqa: UP036
 Type_T = typing.TypeVar("Type_T")
 
 
-# Placeholder until config has been initialized.
-if typing.TYPE_CHECKING:
-    DoNotUseInIfStmt = bool
-else:
-
-    class DoNotUseInIfStmt:
-        def __bool__(self) -> "typing.NoReturn":
-            raise ValueError("Should not be used")
-
-        def __len__(self) -> "typing.NoReturn":
-            raise ValueError("Should not be used")
-
-
 class ConfigBase:
     TEST_MODE: bool = False
+    quiet = False
+    verbose = False
+    pretend = False
+    force = False
+    presume_connectivity = False
 
-    def __init__(self, *, pretend: bool, verbose: bool, quiet: bool, force: bool) -> None:
-        self.quiet = quiet
-        self.verbose = verbose
-        self.pretend = pretend
-        self.force = force
-        self.presume_connectivity = False
+    def __init__(
+        self,
+        *,
+        pretend: Optional[bool] = None,
+        verbose: Optional[bool] = None,
+        quiet: Optional[bool] = None,
+        force: Optional[bool] = None,
+    ) -> None:
+        if quiet is not None:
+            self.quiet = quiet
+        if verbose is not None:
+            self.verbose = verbose
+        if pretend is not None:
+            self.pretend = pretend
+        if force is not None:
+            self.force = force
         self.internet_connection_last_checked_at: Optional[float] = None
         self.internet_connection_last_check_result = False
 

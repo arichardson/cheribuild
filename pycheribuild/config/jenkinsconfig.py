@@ -34,7 +34,17 @@ from pathlib import Path
 
 from .chericonfig import CheribuildActionEnum, CheriConfig
 from .computed_default_value import ComputedDefaultValue
-from .config_loader_base import ConfigLoaderBase
+from .config_loader_base import (
+    BoolConfigOption,
+    ConfigGroup,
+    ConfigLoaderBase,
+    EnumConfigOption,
+    IntConfigOption,
+    ListConfigOption,
+    OptionalPathConfigOption,
+    PathConfigOption,
+    StringConfigOption,
+)
 from .target_info import CompilerType
 from ..filesystemutils import FileSystemUtils
 from ..utils import OSInfo, default_make_jobs_count, fatal_error, warning_message
@@ -91,167 +101,195 @@ def _infer_compiler_output_path(config: "JenkinsConfig", _) -> Path:
 
 
 class JenkinsConfig(CheriConfig):
+    default_output_path = "tarball"
+
+    action = ListConfigOption(
+        "action",
+        element_type=JenkinsAction,
+        action="append",
+        help_hidden=True,
+        help="The action to perform by cheribuild",
+        group=ConfigGroup.ACTION,
+        cli_only=True,
+    )
+    cpu = StringConfigOption(
+        "cpu",
+        default=ComputedDefaultValue(
+            lambda c, _: os.getenv("CPU", "default"),
+            as_string=lambda cls, _: os.getenv("CPU", "default"),
+        ),
+        cli_only=True,
+        help="Only used for backwards compatibility with old jenkins jobs",
+    )
+    workspace = PathConfigOption(
+        "workspace",
+        default=ComputedDefaultValue(
+            lambda c, _: Path(os.getenv("WORKSPACE", "/invalid/workspace")),
+            as_string=lambda cls, _: os.getenv("WORKSPACE", "/invalid/workspace"),
+        ),
+        cli_only=True,
+        help="The root directory for building (defaults to $WORKSPACE)",
+    )
+    compiler_archive_name = StringConfigOption(
+        "compiler-archive",
+        default="cheri-clang-llvm.tar.xz",
+        cli_only=True,
+        help="The name of the archive containing the compiler",
+    )
+    compiler_archive_output_path = PathConfigOption(
+        "compiler-archive-output-path",
+        default=_infer_compiler_output_path,
+        cli_only=True,
+        help="The path where to extract the compiler",
+    )
+    compiler_type = EnumConfigOption(
+        "compiler-type",
+        kind=CompilerType,
+        default=CompilerType.CHERI_LLVM,
+        enum_choices=[
+            CompilerType.CHERI_LLVM,
+            CompilerType.MORELLO_LLVM,
+            CompilerType.RVY_LLVM,
+            CompilerType.CHERI_ALLIANCE_LLVM,
+            CompilerType.UPSTREAM_LLVM,
+        ],
+        cli_only=True,
+        help="The type of the compiler to extract (used to infer the output  path)",
+    )
+    sysroot_archive_name = StringConfigOption(
+        "sysroot-archive",
+        default="cheribsd-sysroot.tar.xz",
+        cli_only=True,
+        help="The name of the archive containing the sysroot",
+    )
+    sysroot_archive_output_path = PathConfigOption(
+        "sysroot-archive-output-path",
+        default=ComputedDefaultValue(
+            lambda c, _: c.compiler_archive_output_path / "sysroot", as_string="<compiler_path>/sysroot"
+        ),
+        cli_only=True,
+        help="The path where to extract the sysroot (default=",
+    )
+    sysroot_extra_archive_names = ListConfigOption(
+        "sysroot-extra-archives",
+        element_type=str,
+        cli_only=True,
+        help="Addition archives to extract within the sysroot",
+    )
+    sysroot_install_dir_targets = ListConfigOption(
+        "sysroot-install-dir-targets",
+        element_type=str,
+        cli_only=True,
+        help="Targets for which to use the sysroot/rootfs rather than the output path",
+    )
+    keep_install_dir = BoolConfigOption(
+        "keep-install-dir", cli_only=True, help="Don't delete the install dir prior to build"
+    )
+    keep_sdk_dir = BoolConfigOption(
+        "keep-sdk-dir", cli_only=True, help="Don't delete existing SDK dir even if there is a newer archive"
+    )
+    force_update = BoolConfigOption("force-update", cli_only=True, help="Do the updating (not recommended in jenkins!)")
+
+    make_jobs = IntConfigOption(
+        "make-jobs",
+        shortname="j",
+        default=default_jenkins_make_jobs_count,
+        cli_only=True,
+        help="Number of jobs to use for compiling",
+    )
+    use_all_cores = BoolConfigOption(
+        "use-all-cores",
+        cli_only=True,
+        help="Use all available cores for building (Note: Should only be used for LLVM or short-running jobs!)",
+    )
+    installation_prefix = OptionalPathConfigOption(
+        "install-prefix",
+        kind=absolute_path_only,
+        cli_only=True,
+        help="Override the install prefix for cross compiled projects (the path in the install image)",
+    )
+    use_system_compiler_for_native = BoolConfigOption(
+        "use-system-compiler-for-native",
+        shortname="-without-sdk",
+        cli_only=True,
+        help="Don't use the CHERI SDK -> only /usr (for native builds)",
+    )
+    strip_elf_files = BoolConfigOption(
+        "strip-elf-files",
+        help="Strip ELF files before creating the tarball",
+        default=True,
+        negatable=True,
+        cli_only=True,
+    )
+    _cheri_sdk_dir_override = OptionalPathConfigOption(
+        "cheri-sdk-path",
+        cli_only=True,
+        help="Override the path to the CHERI SDK (default is $WORKSPACE/cherisdk)",
+    )
+    _rvy_sdk_dir_override = OptionalPathConfigOption(
+        "rvy-sdk-path",
+        cli_only=True,
+        help="Override the path to the RVY SDK (default is $WORKSPACE/rvy-sdk)",
+    )
+    _cheri_alliance_sdk_dir_override = OptionalPathConfigOption(
+        "cheri-alliance-sdk-path",
+        cli_only=True,
+        help="Override the path to the CHERI Alliance SDK (default is $WORKSPACE/cheri-alliance-sdk)",
+    )
+    _morello_sdk_dir_override = OptionalPathConfigOption(
+        "morello-sdk-path",
+        cli_only=True,
+        help="Override the path to the Morello SDK (default is $WORKSPACE/morello-sdk)",
+    )
+    extract_compiler_only = BoolConfigOption(
+        "extract-compiler-only", cli_only=True, help="Don't attempt to extract a sysroot"
+    )
+    tarball_name = StringConfigOption(
+        "tarball-name",
+        default=lambda conf, cls: conf.targets[0] + "-" + conf.cpu + ".tar.xz",
+        cli_only=True,
+        help="",
+    )
+
+    output_root = PathConfigOption(
+        "output-path",
+        default=ComputedDefaultValue(
+            lambda c, _: c.workspace / c.default_output_path, "$WORKSPACE/" + default_output_path
+        ),
+        cli_only=True,
+        help="Path for the output (relative to $WORKSPACE)",
+    )
+    sysroot_output_root = PathConfigOption(
+        "sysroot-output-path",
+        default=ComputedDefaultValue(function=lambda c, _: c.workspace, as_string="$WORKSPACE"),
+        cli_only=True,
+        help="Path for the installed sysroot (defaults to the same value as --output-path)",
+    )
+    clean = BoolConfigOption(
+        "clean", default=True, negatable=True, cli_only=True, help="Clean build directory before building"
+    )
+    skip_configure = BoolConfigOption("skip-configure", help="Skip the configure step")
+    allow_more_than_one_target = BoolConfigOption(
+        "allow-more-than-one-target",  # help_hidden=True, Note: setting this to True seems to break argparse
+        cli_only=True,
+        help="Allow more than one target on the command line. This should only be used for testing since "
+        "dependencies are not resolved!",
+    )
+
     def __init__(self, loader: "ConfigLoaderBase[typing.Self]", available_targets: "list[str]") -> None:
         super().__init__(loader, action_class=JenkinsAction)
-        self.cpu = loader.add_commandline_only_option(
-            "cpu",
-            default=os.getenv("CPU", "default"),
-            help="Only used for backwards compatibility with old jenkins jobs",
-        )
-        self.workspace: Path = loader.add_commandline_only_option(
-            "workspace",
-            default=Path(os.getenv("WORKSPACE", "/invalid/workspace")),
-            type=Path,
-            help="The root directory for building (defaults to $WORKSPACE)",
-        )
-        self.compiler_archive_name = loader.add_commandline_only_option(
-            "compiler-archive",
-            type=str,
-            default="cheri-clang-llvm.tar.xz",
-            help="The name of the archive containing the compiler",
-        )
-        self.compiler_archive_output_path: Path = loader.add_commandline_only_option(
-            "compiler-archive-output-path",
-            type=Path,
-            default=_infer_compiler_output_path,
-            help="The path where to extract the compiler",
-        )  # ty:ignore[invalid-assignment]
-        self.compiler_type = loader.add_commandline_only_option(
-            "compiler-type",
-            type=CompilerType,
-            default=CompilerType.CHERI_LLVM,
-            enum_choices=[
-                CompilerType.CHERI_LLVM,
-                CompilerType.MORELLO_LLVM,
-                CompilerType.RVY_LLVM,
-                CompilerType.CHERI_ALLIANCE_LLVM,
-                CompilerType.UPSTREAM_LLVM,
-            ],
-            help="The type of the compiler to extract (used to infer the output  path)",
-        )
-        self.sysroot_archive_name = loader.add_commandline_only_option(
-            "sysroot-archive",
-            type=str,
-            default="cheribsd-sysroot.tar.xz",
-            help="The name of the archive containing the sysroot",
-        )
-        self.sysroot_archive_output_path = loader.add_commandline_only_option(
-            "sysroot-archive-output-path",
-            type=Path,
-            default=ComputedDefaultValue(
-                lambda c, _: c.compiler_archive_output_path / "sysroot", as_string="<compiler_path>/sysroot"
-            ),
-            help="The path where to extract the sysroot (default=",
-        )
-        self.sysroot_extra_archive_names = loader.add_commandline_only_list_option(
-            "sysroot-extra-archives",
-            element_type=str,
-            help="Addition archives to extract within the sysroot",
-        )
-        self.sysroot_install_dir_targets = loader.add_commandline_only_list_option(
-            "sysroot-install-dir-targets",
-            element_type=str,
-            help="Targets for which to use the sysroot/rootfs rather than the output path",
-        )
-        self.keep_install_dir = loader.add_commandline_only_bool_option(
-            "keep-install-dir", help="Don't delete the install dir prior to build"
-        )
-        self.keep_sdk_dir = loader.add_commandline_only_bool_option(
-            "keep-sdk-dir", help="Don't delete existing SDK dir even if there is a newer archive"
-        )
-        self.force_update = loader.add_commandline_only_bool_option(
-            "force-update", help="Do the updating (not recommended in jenkins!)"
-        )
         self.copy_compilation_db_to_source_dir = False
         self.make_without_nice = False
-
-        self.make_jobs: int = loader.add_commandline_only_option(
-            "make-jobs",
-            "j",
-            type=int,
-            default=default_jenkins_make_jobs_count,
-            help="Number of jobs to use for compiling",
-        )  # ty:ignore[invalid-assignment]
-        self.use_all_cores = loader.add_commandline_only_bool_option(
-            "use-all-cores",
-            help="Use all available cores for building (Note: Should only be used for LLVM or short-running jobs!)",
-        )
-        self.installation_prefix = loader.add_optional_commandline_only_option(
-            "install-prefix",
-            type=absolute_path_only,
-            help="Override the install prefix for cross compiled projects (the path in the install image)",
-        )
-        self.use_system_compiler_for_native = loader.add_commandline_only_bool_option(
-            "use-system-compiler-for-native",
-            "-without-sdk",
-            help="Don't use the CHERI SDK -> only /usr (for native builds)",
-        )
-        self.strip_elf_files = loader.add_commandline_only_bool_option(
-            "strip-elf-files", help="Strip ELF files before creating the tarball", default=True, negatable=True
-        )
-        self._cheri_sdk_dir_override = loader.add_optional_commandline_only_option(
-            "cheri-sdk-path",
-            type=Path,
-            help="Override the path to the CHERI SDK (default is $WORKSPACE/cherisdk)",
-        )
-        self._rvy_sdk_dir_override = loader.add_optional_commandline_only_option(
-            "rvy-sdk-path",
-            type=Path,
-            help="Override the path to the RVY SDK (default is $WORKSPACE/rvy-sdk)",
-        )
-        self._cheri_alliance_sdk_dir_override = loader.add_optional_commandline_only_option(
-            "cheri-alliance-sdk-path",
-            type=Path,
-            help="Override the path to the CHERI Alliance SDK (default is $WORKSPACE/cheri-alliance-sdk)",
-        )
-        self._morello_sdk_dir_override = loader.add_optional_commandline_only_option(
-            "morello-sdk-path",
-            type=Path,
-            help="Override the path to the Morello SDK (default is $WORKSPACE/morello-sdk)",
-        )
-        self.extract_compiler_only = loader.add_commandline_only_bool_option(
-            "extract-compiler-only", help="Don't attempt to extract a sysroot"
-        )
-        self.tarball_name = loader.add_commandline_only_option(
-            "tarball-name", default=lambda conf, cls: conf.targets[0] + "-" + conf.cpu + ".tar.xz"
-        )
-
-        self.default_output_path = "tarball"
-        default_output = ComputedDefaultValue(
-            lambda c, _: c.workspace / c.default_output_path, "$WORKSPACE/" + self.default_output_path
-        )
-        self.output_root: Path = loader.add_commandline_only_option(
-            "output-path", default=default_output, type=Path, help="Path for the output (relative to $WORKSPACE)"
-        )  # ty:ignore[invalid-assignment]
-        self.sysroot_output_root: Path = loader.add_commandline_only_option(
-            "sysroot-output-path",
-            default=ComputedDefaultValue(function=lambda c, _: c.workspace, as_string="$WORKSPACE"),
-            type=Path,
-            help="Path for the installed sysroot (defaults to the same value as --output-path)",
-        )  # ty:ignore[invalid-assignment]
-        # self.strip_install_prefix_from_archive = loader.add_commandline_only_bool_option(
-        # "strip-install-prefix-from-archive",
-        #    help="Only put the files inside the install prefix into the tarball (stripping the leading
-        #    directories)")
         self.skip_update = True
         self.skip_clone = True
         self.confirm_clone = False
         self.verbose = True
         self.quiet = False
-        self.clean = loader.add_commandline_only_bool_option(
-            "clean", default=True, negatable=True, help="Clean build directory before building"
-        )
         self.force = True  # no user input in jenkins
         self.write_logfile = False  # jenkins stores the output anyway
-        self.skip_configure = loader.add_bool_option("skip-configure", help="Skip the configure step")
         self.force_configure = True
         self.include_dependencies = False
         self.enable_hybrid_targets = True
-        self.allow_more_than_one_target = loader.add_commandline_only_bool_option(
-            "allow-more-than-one-target",  # help_hidden=True, Note: setting this to True seems to break argparse
-            help="Allow more than one target on the command line. This should only be used for testing since "
-            "dependencies are not resolved!",
-        )
         loader.finalize_options(available_targets)
         self.FS = FileSystemUtils(self)
 
@@ -404,9 +442,7 @@ class JenkinsConfig(CheriConfig):
         if os.getenv("DEBUG") is not None:
             import pprint
 
-            for k, v in self.__dict__.items():
-                if hasattr(v, "__get__"):
-                    # noinspection PyCallingNonCallable
-                    setattr(self, k, v.__get__(self, self.__class__))
+            for k in self._local_config_options:
+                setattr(self, k, getattr(self, k))
 
             pprint.pprint(vars(self))

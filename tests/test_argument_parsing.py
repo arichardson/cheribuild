@@ -104,7 +104,8 @@ def test_skip_update():
     # default is false:
     conf = _parse_arguments(["--skip-configure"])
     skip = inspect.getattr_static(conf, "skip_update")
-    assert isinstance(skip, JsonAndCommandLineConfigOption)
+    assert isinstance(skip, ConfigOptionDescriptor)
+    assert isinstance(conf._get_config_option("skip_update"), JsonAndCommandLineConfigOption)
     assert not _parse_arguments(["--skip-configure"]).skip_update
     # check that --no-foo and --foo work:
     assert _parse_arguments(["--skip-update"]).skip_update

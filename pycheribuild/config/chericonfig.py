@@ -32,7 +32,6 @@ import collections
 import getpass
 import grp
 import inspect
-import itertools
 import os
 import re
 import shutil
@@ -46,11 +45,25 @@ from types import MappingProxyType
 from typing import Optional
 
 from .computed_default_value import ComputedDefaultValue
-from .config_loader_base import ConfigLoaderBase, ConfigOptionBase, ConfigOptionDescriptor, collect_config_options
+from .config_loader_base import (
+    BoolConfigOption,
+    ConfigGroup,
+    ConfigLoaderBase,
+    ConfigOptionBase,
+    ConfigOptionDescriptor,
+    EnumConfigOption,
+    IntConfigOption,
+    ListConfigOption,
+    OptionalIntConfigOption,
+    OptionalPathConfigOption,
+    OptionalStringConfigOption,
+    PathConfigOption,
+    StringConfigOption,
+    collect_config_options,
+)
 from ..processutils import get_compiler_info, latest_system_clang_tool, run_command
 from ..utils import (
     ConfigBase,
-    DoNotUseInIfStmt,
     have_working_internet_connection,
     status_update,
     warning_message,
@@ -202,31 +215,493 @@ class CheriConfig(ConfigBase, metaclass=ABCMeta):
     _local_config_options: "typing.ClassVar[typing.Mapping[str, ConfigOptionDescriptor]]" = MappingProxyType({})
 
     # These properties need to be set in the derived class
-    output_root: Path
-    source_root: Path
-    build_root: Path
+    output_root: PathConfigOption
+    source_root: PathConfigOption
+    build_root: PathConfigOption
     # Path to kernel/disk images (this is the same as output_root by default but different in Jenkins)
     cheribsd_image_root: Path
     cheri_sdk_dir: Path
-    morello_sdk_dir: Path
-    rvy_sdk_dir: Path
-    cheri_alliance_sdk_dir: Path
+    morello_sdk_dir: PathConfigOption
+    rvy_sdk_dir: PathConfigOption
+    cheri_alliance_sdk_dir: PathConfigOption
     other_tools_dir: Path
-    sysroot_output_root: Path
-    clean: bool
-    write_logfile: bool
-    skip_update: bool
+    sysroot_output_root: PathConfigOption
+    quiet: BoolConfigOption
+    verbose: BoolConfigOption
+    clean: BoolConfigOption
+    force: BoolConfigOption
+    write_logfile: BoolConfigOption
+    skip_update: BoolConfigOption
     skip_clone: bool
-    confirm_clone: bool
-    skip_configure: bool
-    force_configure: bool
-    force_update: bool
-    make_without_nice: bool
-    make_jobs: int
+    confirm_clone: BoolConfigOption
+    skip_configure: BoolConfigOption
+    force_configure: BoolConfigOption
+    force_update: BoolConfigOption
+    presume_connectivity: BoolConfigOption
+    include_dependencies: BoolConfigOption
+    make_without_nice: BoolConfigOption
+    make_jobs: IntConfigOption
     loader: "ConfigLoaderBase[typing.Self]"
-    # These are optional and do not exist for Jenkins
-    start_with: Optional[str] = None
-    start_after: Optional[str] = None
+    action: "ListConfigOption[typing.Any]"
+    # Defaulted here so subclasses without CLI options for these (e.g. JenkinsConfig, MockConfig) inherit them
+    if typing.TYPE_CHECKING:
+        include_toolchain_dependencies: BoolConfigOption
+        enable_hybrid_targets: BoolConfigOption
+        copy_compilation_db_to_source_dir: BoolConfigOption
+        generate_cmakelists: BoolConfigOption
+        start_with: OptionalStringConfigOption
+        start_after: OptionalStringConfigOption
+        enable_hybrid_for_purecap_rootfs_targets: BoolConfigOption
+    else:
+        include_toolchain_dependencies = True
+        enable_hybrid_targets = False
+        copy_compilation_db_to_source_dir = False
+        generate_cmakelists = False
+        start_with = None
+        start_after = None
+        enable_hybrid_for_purecap_rootfs_targets = False
+
+    pretend = BoolConfigOption(
+        "pretend", shortname="p", cli_only=True, help="Only print the commands instead of running them"
+    )
+    print_targets_only = BoolConfigOption(
+        "print-targets-only",
+        help_hidden=False,
+        cli_only=True,
+        group=ConfigGroup.ACTION,
+        help="Don't run the build but instead only print the targets that would be executed",
+    )
+
+    clang_path = PathConfigOption(
+        "clang-path",
+        shortname="-cc-path",
+        default=lambda c, _: _latest_system_clang_tool_or_invalid(c, "clang", "cc"),
+        group=ConfigGroup.PATH,
+        help="The C compiler to use for host binaries (must be compatible with Clang >= 3.7)",
+    )
+    clang_plusplus_path = PathConfigOption(
+        "clang++-path",
+        shortname="-c++-path",
+        default=lambda c, _: _latest_system_clang_tool_or_invalid(c, "clang++", "c++"),
+        group=ConfigGroup.PATH,
+        help="The C++ compiler to use for host binaries (must be compatible with Clang >= 3.7)",
+    )
+    clang_cpp_path = PathConfigOption(
+        "clang-cpp-path",
+        shortname="-cpp-path",
+        default=lambda c, _: _latest_system_clang_tool_or_invalid(c, "clang-cpp", "cpp"),
+        group=ConfigGroup.PATH,
+        help="The C preprocessor to use for host binaries (must be compatible with Clang >= 3.7)",
+    )
+    lld_path = PathConfigOption(
+        "lld-path",
+        shortname="-ld-path",
+        default=ComputedDefaultValue(_default_lld_path, as_string="matching lld or ld"),
+        group=ConfigGroup.PATH,
+        help="The linker to use for host binaries (must be compatible with LLD >= 3.7)",
+    )
+
+    pass_dash_k_to_make = BoolConfigOption(
+        "pass-k-to-make",
+        shortname="k",
+        cli_only=True,
+        help="Pass the -k flag to make to continue after the first error",
+    )
+    with_libstatcounters = BoolConfigOption(
+        "with-libstatcounters",
+        group=ConfigGroup.CROSS_COMPILE,
+        help="Link cross compiled CHERI project with libstatcounters.",
+    )
+    skip_world = BoolConfigOption(
+        "skip-world",
+        shortname="-skip-buildworld",
+        group=ConfigGroup.FREEBSD,
+        help="Skip the buildworld-related steps when building FreeBSD or CheriBSD",
+    )
+    skip_kernel = BoolConfigOption(
+        "skip-kernel",
+        shortname="-skip-buildkernel",
+        group=ConfigGroup.FREEBSD,
+        help="Skip the buildkernel step when building FreeBSD or CheriBSD",
+    )
+    freebsd_kernconf = OptionalStringConfigOption(
+        "kernel-config",
+        shortname="-kernconf",
+        group=ConfigGroup.FREEBSD,
+        help_hidden=True,
+        cli_only=True,
+        help="Override the default FreeBSD/CheriBSD kernel config.",
+    )
+    freebsd_subdir = ListConfigOption(
+        "freebsd-subdir",
+        shortname="-subdir",
+        group=ConfigGroup.FREEBSD,
+        element_type=str,
+        metavar="SUBDIRS",
+        cli_only=True,
+        help="Only build subdirs SUBDIRS of FreeBSD/CheriBSD instead of the full tree. Useful for quickly "
+        "rebuilding individual programs/libraries. If more than one dir is passed they will be processed in "
+        "order. Note: This will break if not all dependencies have been built.",
+    )
+    freebsd_host_tools_only = BoolConfigOption(
+        "freebsd-host-tools-only",
+        help_hidden=True,
+        cli_only=True,
+        group=ConfigGroup.FREEBSD,
+        help="Stop the FreeBSD/CheriBSD build after the host tools have been built",
+    )
+
+    buildenv = BoolConfigOption(
+        "buildenv",
+        cli_only=True,
+        group=ConfigGroup.FREEBSD,
+        help="Open a shell with the right environment for building the project. Currently only works for "
+        "FreeBSD/CheriBSD",
+    )
+    libcompat_buildenv = BoolConfigOption(
+        "libcompat-buildenv",
+        shortname="-libcheri-buildenv",
+        cli_only=True,
+        group=ConfigGroup.FREEBSD,
+        help="Open a shell with the right environment for building compat libraries.",
+    )
+
+    cheri_cap_table_abi = OptionalStringConfigOption(
+        "cap-table-abi",
+        help_hidden=True,
+        choices=("pcrel", "plt", "fn-desc"),
+        help="The ABI to use for cap-table mode",
+    )
+    cross_target_suffix = StringConfigOption(
+        "cross-target-suffix",
+        help_hidden=True,
+        default="",
+        help="Add a suffix to the cross build and install directories.",
+    )
+    allow_running_as_root = BoolConfigOption(
+        "allow-running-as-root",
+        help_hidden=True,
+        default=False,
+        help="Allow running cheribuild as root (not recommended!)",
+    )
+    # Attributes for code completion:
+    debug_output = BoolConfigOption("debug-output", shortname="vv", cli_only=True, help="Extremely verbose output")
+    mips_float_abi = EnumConfigOption(
+        "mips-float-abi",
+        default=MipsFloatAbi.SOFT,
+        kind=MipsFloatAbi,
+        group=ConfigGroup.CROSS_COMPILE,
+        help="Whether to use soft or hard float ABIs when targeting MIPS",
+    )
+    riscv_float_abi = EnumConfigOption(
+        "riscv-float-abi",
+        default=RiscvFloatAbi.HARD,
+        kind=RiscvFloatAbi,
+        group=ConfigGroup.CROSS_COMPILE,
+        help="Whether to use soft or hard float ABIs when targeting RISC-V",
+    )
+    aarch64_fp_and_simd_options = EnumConfigOption(
+        "aarch64-fp-and-simd-options",
+        default=AArch64FloatSimdOptions.DEFAULT,
+        kind=AArch64FloatSimdOptions,
+        group=ConfigGroup.CROSS_COMPILE,
+        help="The floating point/SIMD mode to use for building AArch64 programs",
+    )
+    crosscompile_linkage = EnumConfigOption(
+        "cross-compile-linkage",
+        default=Linkage.DEFAULT,
+        kind=Linkage,
+        group=ConfigGroup.CROSS_COMPILE,
+        enum_choices=(Linkage.DEFAULT, Linkage.DYNAMIC, Linkage.STATIC),
+        help="Whether to link cross-compile projects static or dynamic by default",
+    )
+    csetbounds_stats = BoolConfigOption(
+        "collect-csetbounds-stats",
+        group=ConfigGroup.CROSS_COMPILE,
+        help_hidden=True,
+        help="Whether to log CSetBounds statistics in csv format",
+    )
+    subobject_bounds = OptionalStringConfigOption(
+        "subobject-bounds",
+        group=ConfigGroup.CROSS_COMPILE,
+        choices=("conservative", "subobject-safe", "aggressive", "very-aggressive", "everywhere-unsafe"),
+        help="Whether to add additional CSetBounds to subobject references/&-operator",
+    )
+    use_cheri_ubsan = BoolConfigOption(
+        "use-cheri-ubsan",
+        group=ConfigGroup.CROSS_COMPILE,
+        help="Add compiler flags to detect certain undefined CHERI behaviour at runtime",
+    )
+    use_cheri_ubsan_runtime = BoolConfigOption(
+        "use-cheri-ubsan-runtime",
+        group=ConfigGroup.CROSS_COMPILE,
+        default=False,
+        help="Use the UBSan runtime to provide more detailed information on undefined CHERI behaviour."
+        "If false (the default) the compiler will generate a trap instruction instead.",
+    )
+    subobject_debug = BoolConfigOption(
+        "subobject-debug",
+        group=ConfigGroup.CROSS_COMPILE,
+        default=True,
+        help_hidden=False,
+        help="Clear software permission bit 2 when subobject bounds "
+        "reduced size"
+        " (Note: this should be turned off for benchmarks!)",
+    )
+
+    clang_colour_diags = BoolConfigOption(
+        "clang-colour-diags",
+        shortname="-clang-color-diags",
+        default=True,
+        help="Force CHERI clang to emit coloured diagnostics",
+    )
+    use_sdk_clang_for_native_xbuild = BoolConfigOption(
+        "use-sdk-clang-for-native-xbuild",
+        group=ConfigGroup.CROSS_COMPILE,
+        help="Compile cross-compile project with CHERI clang from the SDK instead of host compiler",
+    )
+
+    configure_only = BoolConfigOption("configure-only", help="Only run the configure step (skip build and install)")
+    skip_install = BoolConfigOption("skip-install", help="Skip the install step (only do the build)")
+    skip_build = BoolConfigOption("skip-build", help="Skip the build step (only do the install)")
+    skip_sdk = BoolConfigOption(
+        "skip-sdk",
+        group=ConfigGroup.DEPENDENCIES,
+        help="When building with --include-dependencies ignore the SDK dependencies. Saves a lot of time "
+        "when building libc++, etc. with dependencies but the sdk is already up-to-date. "
+        "This is like --no-include-toolchain-depedencies but also skips the target that builds the sysroot.",
+    )
+    skip_dependency_filters = ListConfigOption(
+        "skip-dependency-filter",
+        group=ConfigGroup.DEPENDENCIES,
+        element_type=re.compile,
+        action="append",
+        metavar="REGEX",
+        cli_only=True,
+        help="A regular expression to match against to target names that should be skipped when using"
+        "--include-dependency. Can be passed multiple times to add more patterns.",
+    )
+    trap_on_unrepresentable = BoolConfigOption(
+        "trap-on-unrepresentable",
+        default=False,
+        group=ConfigGroup.RUN,
+        help="Raise a CHERI exception when capabilities become unreprestable instead of detagging. Useful for "
+        "debugging, but deviates from the spec, and therefore off by default.",
+    )
+    debugger_on_cheri_trap = BoolConfigOption(
+        "qemu-gdb-break-on-cheri-trap",
+        default=False,
+        group=ConfigGroup.RUN,
+        help="Drop into GDB attached to QEMU when a CHERI exception is triggered (QEMU only).",
+    )
+    qemu_debug_program = OptionalStringConfigOption(
+        "qemu-gdb-debug-userspace-program",
+        group=ConfigGroup.RUN,
+        help="Print the command to debug the following userspace program in GDB attaced to QEMU",
+    )
+    only_dependencies = BoolConfigOption(
+        "only-dependencies", help="Only build dependencies of targets, not the targets themselves"
+    )
+
+    docker = BoolConfigOption("docker", help="Run the build inside a docker container", group=ConfigGroup.DOCKER)
+    docker_container = StringConfigOption(
+        "docker-container",
+        help="Name of the docker container to use",
+        default=ComputedDefaultValue(
+            lambda p, cls: (
+                "cheri-portable-build-container"
+                if p.loader.get_config_prefix() == "docker-portable-"
+                else "ctsrd/cheribuild-docker"
+            ),
+            as_string="ctsrd/cheribuild-docker",
+        ),
+        group=ConfigGroup.DOCKER,
+    )
+    docker_reuse_container = BoolConfigOption(
+        "docker-reuse-container",
+        group=ConfigGroup.DOCKER,
+        help="Attach to the same container again (note: "
+        "docker-container option must be an id rather than "
+        "a container name",
+    )
+    portable_build = BoolConfigOption(
+        "portable-build",
+        default=False,
+        help="Configure dependencies to be linked statically where possible to build portable host binaries",
+    )
+
+    # compilation db options:
+    create_compilation_db = BoolConfigOption(
+        "compilation-db",
+        shortname="-cdb",
+        help="Create a compile_commands.json file in the build dir (requires Bear for non-CMake projects)",
+    )
+
+    # Run QEMU options
+    wait_for_debugger = BoolConfigOption(
+        "wait-for-debugger",
+        group=ConfigGroup.RUN,
+        help="Start QEMU in the 'wait for a debugger' state whenlaunching CheriBSD,FreeBSD, etc.",
+    )
+
+    debugger_in_tmux_pane = BoolConfigOption(
+        "debugger-in-tmux-pane", group=ConfigGroup.RUN, help="Start Qemu and gdb in another tmux split"
+    )
+
+    gdb_random_port = BoolConfigOption(
+        "gdb-random-port", default=True, group=ConfigGroup.RUN, help="Wait for gdb using a random port"
+    )
+
+    run_under_gdb = BoolConfigOption(
+        "run-under-gdb",
+        group=ConfigGroup.RUN,
+        help="Run tests/benchmarks under GDB. Note: currently most targets ignore this flag.",
+    )
+
+    # Test options:
+    _test_ssh_key = OptionalPathConfigOption(
+        "test-ssh-key",
+        group=ConfigGroup.TESTS,
+        help="The SSH key to used to connect to the QEMU instance when running tests on CheriBSD. If not specified"
+        " a key will be generated in the build-root directory on-demand.",
+    )
+    use_minimal_benchmark_kernel = BoolConfigOption(
+        "use-minimal-benchmark-kernel",
+        help="Use a CHERI BENCHMARK version of the "
+        "cheribsd-mfs-root-kernel (without "
+        "INVARIATES) for the "
+        "run-minimal target and for tests. This can "
+        "speed up longer running tests. This is the "
+        "default for "
+        "PostgreSQL and libc++ tests (passing "
+        "use-minimal-benchmark-kernel can force these "
+        "tests to use "
+        "an INVARIANTS kernel).",
+        group=ConfigGroup.TESTS,
+        default=False,
+    )
+
+    test_extra_args = ListConfigOption(
+        "test-extra-args",
+        group=ConfigGroup.TESTS,
+        element_type=str,
+        metavar="ARGS",
+        cli_only=True,
+        help="Additional flags to pass to the test script in --test",
+    )
+    tests_interact = BoolConfigOption(
+        "interact-after-tests",
+        cli_only=True,
+        group=ConfigGroup.TESTS,
+        help="Interact with the CheriBSD instance after running the tests on QEMU (only for --test)",
+    )
+    tests_env_only = BoolConfigOption(
+        "test-environment-only",
+        cli_only=True,
+        group=ConfigGroup.TESTS,
+        help="Don't actually run the tests. Instead setup a QEMU instance with the right paths set up.",
+    )
+    test_ld_preload = OptionalPathConfigOption(
+        "test-ld-preload", group=ConfigGroup.TESTS, help="Preload the given library before running tests"
+    )
+
+    benchmark_fpga_extra_args = ListConfigOption(
+        "benchmark-fpga-extra-args",
+        group=ConfigGroup.BENCHMARK,
+        element_type=str,
+        metavar="ARGS",
+        cli_only=True,
+        help="Extra options for the FPGA management script",
+    )
+    benchmark_clean_boot = BoolConfigOption(
+        "benchmark-clean-boot",
+        group=ConfigGroup.BENCHMARK,
+        help="Reboot the FPGA with a new bitfile and kernel before "
+        "running benchmarks. "
+        "If not set, assume the FPGA is running.",
+    )
+    benchmark_extra_args = ListConfigOption(
+        "benchmark-extra-args",
+        group=ConfigGroup.BENCHMARK,
+        element_type=str,
+        metavar="ARGS",
+        cli_only=True,
+        help="Additional flags to pass to the program executed in --benchmark",
+    )
+    benchmark_ssh_host = StringConfigOption(
+        "benchmark-ssh-host",
+        group=ConfigGroup.BENCHMARK,
+        default="cheri-fpga",
+        help="The SSH hostname/IP for the benchmark FPGA",
+    )
+    benchmark_statcounters_suffix = OptionalStringConfigOption(
+        "benchmark-csv-suffix",
+        group=ConfigGroup.BENCHMARK,
+        help="Add a custom suffix for the statcounters CSV.",
+    )
+    benchmark_ld_preload = OptionalPathConfigOption(
+        "benchmark-ld-preload",
+        group=ConfigGroup.BENCHMARK,
+        help="Preload the given library before running benchmarks",
+    )
+    benchmark_with_debug_kernel = BoolConfigOption(
+        "benchmark-with-debug-kernel",
+        group=ConfigGroup.BENCHMARK,
+        help="Run the benchmark with a kernel that has assertions enabled.",
+    )
+    benchmark_lazy_binding = BoolConfigOption(
+        "benchmark-lazy-binding",
+        group=ConfigGroup.BENCHMARK,
+        help="Run the benchmark without setting LD_BIND_NOW.",
+    )
+    benchmark_iterations = OptionalIntConfigOption(
+        "benchmark-iterations",
+        group=ConfigGroup.BENCHMARK,
+        help="Override the number of iterations for the benchmark. Note: not all benchmarks support this option",
+    )
+    benchmark_with_qemu = BoolConfigOption(
+        "benchmark-with-qemu",
+        group=ConfigGroup.BENCHMARK,
+        help="Run the benchmarks on QEMU instead of the FPGA (only useful to collect instruction counts or test "
+        "the benchmarks)",
+    )
+    shallow_clone = BoolConfigOption(
+        "shallow-clone",
+        default=True,
+        help="Perform a shallow `git clone` when cloning new projects. This can save a lot of time for large"
+        "repositories such as FreeBSD or LLVM. Use `git fetch --unshallow` to convert to a non-shallow clone",
+    )
+
+    fpga_custom_env_setup_script = OptionalPathConfigOption(
+        "beri-fpga-env-setup-script",
+        group=ConfigGroup.PATH,
+        help="Custom script to source to setup PATH and quartus, default to using cheri-cpu/cheri/setup.sh",
+    )
+
+    arm_none_eabi_toolchain_prefix = StringConfigOption(
+        "arm-none-eabi-prefix",
+        default=ComputedDefaultValue(_default_arm_none_eabi_prefix, ""),
+        group=ConfigGroup.PATH,
+        help="Prefix for arm-none-eabi-gcc binaries (e.g. /usr/bin/arm-none-eabi-). Available at"
+        "https://developer.arm.com/tools-and-software/open-source-software/"
+        "developer-tools/gnu-toolchain/gnu-rm/downloads",
+    )
+
+    build_morello_firmware_from_source = BoolConfigOption(
+        "build-morello-firmware-from-source",
+        help_hidden=False,
+        help="Build the firmware from source instead of downloading the latest release.",
+    )
+
+    list_kernels = BoolConfigOption(
+        "list-kernels", group=ConfigGroup.ACTION, help="List available kernel configs to run and exit"
+    )
+
+    remote_morello_board = OptionalStringConfigOption(
+        "remote-morello-board",
+        help="SSH hostname of a Morello board. When set, some projects will run their "
+        "test suites on the remote board instead of QEMU.",
+    )
 
     def __init_subclass__(cls, **kwargs) -> None:
         super().__init_subclass__(**kwargs)
@@ -243,32 +718,17 @@ class CheriConfig(ConfigBase, metaclass=ABCMeta):
         self,
         loader: "ConfigLoaderBase[typing.Self]",
         action_class: "type[CheribuildActionEnum]",
-        default_action: Optional[CheribuildActionEnum] = None,
     ) -> None:
-        super().__init__(
-            pretend=DoNotUseInIfStmt(), verbose=DoNotUseInIfStmt(), quiet=DoNotUseInIfStmt(), force=DoNotUseInIfStmt()
-        )
+        super().__init__()
         self._cached_deps = collections.defaultdict(dict)
 
         loader._cheri_config = self
         self.loader = loader
-        for v in self._local_config_options.values():
-            v.register_cheri_config_option(loader)
-        self.pretend = loader.add_commandline_only_bool_option(
-            "pretend", "p", help="Only print the commands instead of running them"
-        )
-
-        # add the actions:
         self._action_class = action_class
-        self.action = loader.add_commandline_only_list_option(
-            "action",
-            element_type=action_class,
-            action="append",
-            default=[default_action] if default_action is not None else [],
-            help_hidden=True,
-            help="The action to perform by cheribuild",
-            group=loader.action_group,
-        )
+
+        # Register --pretend and --action (+ action aliases) first to keep --help order stable.
+        self._local_config_options["pretend"].register_cheri_config_option(loader)
+        self._local_config_options["action"].register_cheri_config_option(loader)
         # Add aliases (e.g. --test = --action=test):
         if loader.action_group is not None:
             for action in action_class:
@@ -289,447 +749,13 @@ class CheriConfig(ConfigBase, metaclass=ABCMeta):
                         action=AppendConstListAction,
                         const=action.actions,
                     )
-        self.print_targets_only = loader.add_commandline_only_bool_option(
-            "print-targets-only",
-            help_hidden=False,
-            group=loader.action_group,
-            help="Don't run the build but instead only print the targets that would be executed",
-        )
-
-        self.clang_path = loader.add_path_option(
-            "clang-path",
-            shortname="-cc-path",
-            default=lambda c, _: _latest_system_clang_tool_or_invalid(c, "clang", "cc"),
-            group=loader.path_group,
-            help="The C compiler to use for host binaries (must be compatible with Clang >= 3.7)",
-        )
-        self.clang_plusplus_path = loader.add_path_option(
-            "clang++-path",
-            shortname="-c++-path",
-            default=lambda c, _: _latest_system_clang_tool_or_invalid(c, "clang++", "c++"),
-            group=loader.path_group,
-            help="The C++ compiler to use for host binaries (must be compatible with Clang >= 3.7)",
-        )
-        self.clang_cpp_path = loader.add_path_option(
-            "clang-cpp-path",
-            shortname="-cpp-path",
-            default=lambda c, _: _latest_system_clang_tool_or_invalid(c, "clang-cpp", "cpp"),
-            group=loader.path_group,
-            help="The C preprocessor to use for host binaries (must be compatible with Clang >= 3.7)",
-        )
-        self.lld_path = loader.add_path_option(
-            "lld-path",
-            shortname="-ld-path",
-            default=ComputedDefaultValue(_default_lld_path, as_string="matching lld or ld"),
-            group=loader.path_group,
-            help="The linker to use for host binaries (must be compatible with LLD >= 3.7)",
-        )
-
-        self.pass_dash_k_to_make = loader.add_commandline_only_bool_option(
-            "pass-k-to-make", "k", help="Pass the -k flag to make to continue after the first error"
-        )
-        self.with_libstatcounters = loader.add_bool_option(
-            "with-libstatcounters",
-            group=loader.cross_compile_options_group,
-            help="Link cross compiled CHERI project with libstatcounters.",
-        )
-        self.skip_world = loader.add_bool_option(
-            "skip-world",
-            "-skip-buildworld",
-            group=loader.freebsd_group,
-            help="Skip the buildworld-related steps when building FreeBSD or CheriBSD",
-        )
-        self.skip_kernel = loader.add_bool_option(
-            "skip-kernel",
-            "-skip-buildkernel",
-            group=loader.freebsd_group,
-            help="Skip the buildkernel step when building FreeBSD or CheriBSD",
-        )
-        self.freebsd_kernconf = loader.add_optional_commandline_only_option(
-            "kernel-config",
-            "-kernconf",
-            group=loader.freebsd_group,
-            help_hidden=True,
-            help="Override the default FreeBSD/CheriBSD kernel config.",
-        )
-        self.freebsd_subdir = loader.add_commandline_only_list_option(
-            "freebsd-subdir",
-            "-subdir",
-            group=loader.freebsd_group,
-            element_type=str,
-            metavar="SUBDIRS",
-            help="Only build subdirs SUBDIRS of FreeBSD/CheriBSD instead of the full tree. Useful for quickly "
-            "rebuilding individual programs/libraries. If more than one dir is passed they will be processed in "
-            "order. Note: This will break if not all dependencies have been built.",
-        )
-        self.freebsd_host_tools_only = loader.add_commandline_only_bool_option(
-            "freebsd-host-tools-only",
-            help_hidden=True,
-            group=loader.freebsd_group,
-            help="Stop the FreeBSD/CheriBSD build after the host tools have been built",
-        )
-
-        self.buildenv = loader.add_commandline_only_bool_option(
-            "buildenv",
-            group=loader.freebsd_group,
-            help="Open a shell with the right environment for building the project. Currently only works for "
-            "FreeBSD/CheriBSD",
-        )
-        self.libcompat_buildenv = loader.add_commandline_only_bool_option(
-            "libcompat-buildenv",
-            "-libcheri-buildenv",
-            group=loader.freebsd_group,
-            help="Open a shell with the right environment for building compat libraries.",
-        )
-
-        self.cheri_cap_table_abi = loader.add_optional_option(
-            "cap-table-abi",
-            help_hidden=True,
-            choices=("pcrel", "plt", "fn-desc"),
-            help="The ABI to use for cap-table mode",
-        )
-        self.cross_target_suffix = loader.add_option(
-            "cross-target-suffix",
-            help_hidden=True,
-            default="",
-            help="Add a suffix to the cross build and install directories.",
-        )
-        self.allow_running_as_root = loader.add_bool_option(
-            "allow-running-as-root",
-            help_hidden=True,
-            default=False,
-            help="Allow running cheribuild as root (not recommended!)",
-        )
-        # Attributes for code completion:
-        self.debug_output = loader.add_commandline_only_bool_option(
-            "debug-output", "vv", help="Extremely verbose output"
-        )
-        self.mips_float_abi = loader.add_option(
-            "mips-float-abi",
-            default=MipsFloatAbi.SOFT,
-            type=MipsFloatAbi,
-            group=loader.cross_compile_options_group,
-            help="Whether to use soft or hard float ABIs when targeting MIPS",
-        )
-        self.riscv_float_abi = loader.add_option(
-            "riscv-float-abi",
-            default=RiscvFloatAbi.HARD,
-            type=RiscvFloatAbi,
-            group=loader.cross_compile_options_group,
-            help="Whether to use soft or hard float ABIs when targeting RISC-V",
-        )
-        self.aarch64_fp_and_simd_options = loader.add_option(
-            "aarch64-fp-and-simd-options",
-            default=AArch64FloatSimdOptions.DEFAULT,
-            type=AArch64FloatSimdOptions,
-            group=loader.cross_compile_options_group,
-            help="The floating point/SIMD mode to use for building AArch64 programs",
-        )
-        self.crosscompile_linkage = loader.add_option(
-            "cross-compile-linkage",
-            default=Linkage.DEFAULT,
-            type=Linkage,
-            group=loader.cross_compile_options_group,
-            enum_choices=(Linkage.DEFAULT, Linkage.DYNAMIC, Linkage.STATIC),
-            help="Whether to link cross-compile projects static or dynamic by default",
-        )
-        self.csetbounds_stats = loader.add_bool_option(
-            "collect-csetbounds-stats",
-            group=loader.cross_compile_options_group,
-            help_hidden=True,
-            help="Whether to log CSetBounds statistics in csv format",
-        )
-        self.subobject_bounds = loader.add_optional_option(
-            "subobject-bounds",
-            type=str,
-            group=loader.cross_compile_options_group,
-            choices=("conservative", "subobject-safe", "aggressive", "very-aggressive", "everywhere-unsafe"),
-            help="Whether to add additional CSetBounds to subobject references/&-operator",
-        )
-        self.use_cheri_ubsan = loader.add_bool_option(
-            "use-cheri-ubsan",
-            group=loader.cross_compile_options_group,
-            help="Add compiler flags to detect certain undefined CHERI behaviour at runtime",
-        )
-        self.use_cheri_ubsan_runtime = loader.add_bool_option(
-            "use-cheri-ubsan-runtime",
-            group=loader.cross_compile_options_group,
-            default=False,
-            help="Use the UBSan runtime to provide more detailed information on undefined CHERI behaviour."
-            "If false (the default) the compiler will generate a trap instruction instead.",
-        )
-        self.subobject_debug = loader.add_bool_option(
-            "subobject-debug",
-            group=loader.cross_compile_options_group,
-            default=True,
-            help_hidden=False,
-            help="Clear software permission bit 2 when subobject bounds "
-            "reduced size"
-            " (Note: this should be turned off for benchmarks!)",
-        )
-
-        self.clang_colour_diags = loader.add_bool_option(
-            "clang-colour-diags",
-            "-clang-color-diags",
-            default=True,
-            help="Force CHERI clang to emit coloured diagnostics",
-        )
-        self.use_sdk_clang_for_native_xbuild = loader.add_bool_option(
-            "use-sdk-clang-for-native-xbuild",
-            group=loader.cross_compile_options_group,
-            help="Compile cross-compile project with CHERI clang from the SDK instead of host compiler",
-        )
-
-        self.configure_only = loader.add_bool_option(
-            "configure-only", help="Only run the configure step (skip build and install)"
-        )
-        self.skip_install = loader.add_bool_option("skip-install", help="Skip the install step (only do the build)")
-        self.skip_build = loader.add_bool_option("skip-build", help="Skip the build step (only do the install)")
-        self.skip_sdk = loader.add_bool_option(
-            "skip-sdk",
-            group=loader.dependencies_group,
-            help="When building with --include-dependencies ignore the SDK dependencies. Saves a lot of time "
-            "when building libc++, etc. with dependencies but the sdk is already up-to-date. "
-            "This is like --no-include-toolchain-depedencies but also skips the target that builds the sysroot.",
-        )
-        self.skip_dependency_filters: list[re.Pattern] = loader.add_commandline_only_list_option(
-            "skip-dependency-filter",
-            group=loader.dependencies_group,
-            element_type=re.compile,
-            action="append",
-            metavar="REGEX",
-            help="A regular expression to match against to target names that should be skipped when using"
-            "--include-dependency. Can be passed multiple times to add more patterns.",
-        )
-        self.trap_on_unrepresentable = loader.add_bool_option(
-            "trap-on-unrepresentable",
-            default=False,
-            group=loader.run_group,
-            help="Raise a CHERI exception when capabilities become unreprestable instead of detagging. Useful for "
-            "debugging, but deviates from the spec, and therefore off by default.",
-        )
-        self.debugger_on_cheri_trap = loader.add_bool_option(
-            "qemu-gdb-break-on-cheri-trap",
-            default=False,
-            group=loader.run_group,
-            help="Drop into GDB attached to QEMU when a CHERI exception is triggered (QEMU only).",
-        )
-        self.qemu_debug_program = loader.add_optional_option(
-            "qemu-gdb-debug-userspace-program",
-            type=str,
-            group=loader.run_group,
-            help="Print the command to debug the following userspace program in GDB attaced to QEMU",
-        )
-        self.include_dependencies: Optional[bool] = None
-        self.include_toolchain_dependencies = True
-        self.enable_hybrid_targets = False
-        self.only_dependencies = loader.add_bool_option(
-            "only-dependencies", help="Only build dependencies of targets, not the targets themselves"
-        )
+        for name, v in self._local_config_options.items():
+            if name not in ("pretend", "action"):
+                v.register_cheri_config_option(loader)
 
         self.mips_cheri_bits = 128  # Backwards compat
-        self.docker = loader.add_bool_option(
-            "docker", help="Run the build inside a docker container", group=loader.docker_group
-        )
-        self.docker_container = loader.add_option(
-            "docker-container",
-            help="Name of the docker container to use",
-            default="cheri-portable-build-container"
-            if loader.get_config_prefix() == "docker-portable-"
-            else "ctsrd/cheribuild-docker",
-            group=loader.docker_group,
-        )
-        self.docker_reuse_container = loader.add_bool_option(
-            "docker-reuse-container",
-            group=loader.docker_group,
-            help="Attach to the same container again (note: "
-            "docker-container option must be an id rather than "
-            "a container name",
-        )
-        self.portable_build = loader.add_bool_option(
-            "portable-build",
-            default=False,
-            help="Configure dependencies to be linked statically where possible to build portable host binaries",
-        )
-
-        # compilation db options:
-        self.create_compilation_db = loader.add_bool_option(
-            "compilation-db",
-            "-cdb",
-            help="Create a compile_commands.json file in the build dir (requires Bear for non-CMake projects)",
-        )
-        self.copy_compilation_db_to_source_dir = None  # False for jenkins, an option for cheribuild
-        self.generate_cmakelists = False  # False for jenkins, an option for cheribuild
-
-        # Run QEMU options
-        self.wait_for_debugger = loader.add_bool_option(
-            "wait-for-debugger",
-            group=loader.run_group,
-            help="Start QEMU in the 'wait for a debugger' state whenlaunching CheriBSD,FreeBSD, etc.",
-        )
-
-        self.debugger_in_tmux_pane = loader.add_bool_option(
-            "debugger-in-tmux-pane", group=loader.run_group, help="Start Qemu and gdb in another tmux split"
-        )
-
-        self.gdb_random_port = loader.add_bool_option(
-            "gdb-random-port", default=True, group=loader.run_group, help="Wait for gdb using a random port"
-        )
-
-        self.run_under_gdb = loader.add_bool_option(
-            "run-under-gdb",
-            group=loader.run_group,
-            help="Run tests/benchmarks under GDB. Note: currently most targets ignore this flag.",
-        )
-
-        # Test options:
-        self._test_ssh_key = loader.add_optional_path_option(
-            "test-ssh-key",
-            group=loader.tests_group,
-            help="The SSH key to used to connect to the QEMU instance when running tests on CheriBSD. If not specified"
-            " a key will be generated in the build-root directory on-demand.",
-        )
-        self.use_minimal_benchmark_kernel = loader.add_bool_option(
-            "use-minimal-benchmark-kernel",
-            help="Use a CHERI BENCHMARK version of the "
-            "cheribsd-mfs-root-kernel (without "
-            "INVARIATES) for the "
-            "run-minimal target and for tests. This can "
-            "speed up longer running tests. This is the "
-            "default for "
-            "PostgreSQL and libc++ tests (passing "
-            "use-minimal-benchmark-kernel can force these "
-            "tests to use "
-            "an INVARIANTS kernel).",
-            group=loader.tests_group,
-            default=False,
-        )
-
-        self.test_extra_args = loader.add_commandline_only_list_option(
-            "test-extra-args",
-            group=loader.tests_group,
-            element_type=str,
-            metavar="ARGS",
-            help="Additional flags to pass to the test script in --test",
-        )
-        self.tests_interact = loader.add_commandline_only_bool_option(
-            "interact-after-tests",
-            group=loader.tests_group,
-            help="Interact with the CheriBSD instance after running the tests on QEMU (only for --test)",
-        )
-        self.tests_env_only = loader.add_commandline_only_bool_option(
-            "test-environment-only",
-            group=loader.tests_group,
-            help="Don't actually run the tests. Instead setup a QEMU instance with the right paths set up.",
-        )
-        self.test_ld_preload = loader.add_optional_path_option(
-            "test-ld-preload", group=loader.tests_group, help="Preload the given library before running tests"
-        )
-
-        self.benchmark_fpga_extra_args = loader.add_commandline_only_list_option(
-            "benchmark-fpga-extra-args",
-            group=loader.benchmark_group,
-            element_type=str,
-            metavar="ARGS",
-            help="Extra options for the FPGA management script",
-        )
-        self.benchmark_clean_boot = loader.add_bool_option(
-            "benchmark-clean-boot",
-            group=loader.benchmark_group,
-            help="Reboot the FPGA with a new bitfile and kernel before "
-            "running benchmarks. "
-            "If not set, assume the FPGA is running.",
-        )
-        self.benchmark_extra_args = loader.add_commandline_only_list_option(
-            "benchmark-extra-args",
-            group=loader.benchmark_group,
-            element_type=str,
-            metavar="ARGS",
-            help="Additional flags to pass to the program executed in --benchmark",
-        )
-        self.benchmark_ssh_host = loader.add_option(
-            "benchmark-ssh-host",
-            group=loader.benchmark_group,
-            type=str,
-            default="cheri-fpga",
-            help="The SSH hostname/IP for the benchmark FPGA",
-        )
-        self.benchmark_statcounters_suffix = loader.add_optional_option(
-            "benchmark-csv-suffix", group=loader.benchmark_group, help="Add a custom suffix for the statcounters CSV."
-        )
-        self.benchmark_ld_preload = loader.add_optional_path_option(
-            "benchmark-ld-preload",
-            group=loader.benchmark_group,
-            help="Preload the given library before running benchmarks",
-        )
-        self.benchmark_with_debug_kernel = loader.add_bool_option(
-            "benchmark-with-debug-kernel",
-            group=loader.benchmark_group,
-            help="Run the benchmark with a kernel that has assertions enabled.",
-        )
-        self.benchmark_lazy_binding = loader.add_bool_option(
-            "benchmark-lazy-binding",
-            group=loader.benchmark_group,
-            help="Run the benchmark without setting LD_BIND_NOW.",
-        )
-        self.benchmark_iterations = loader.add_optional_option(
-            "benchmark-iterations",
-            type=int,
-            group=loader.benchmark_group,
-            help="Override the number of iterations for the benchmark. Note: not all benchmarks support this option",
-        )
-        self.benchmark_with_qemu = loader.add_bool_option(
-            "benchmark-with-qemu",
-            group=loader.benchmark_group,
-            help="Run the benchmarks on QEMU instead of the FPGA (only useful to collect instruction counts or test "
-            "the benchmarks)",
-        )
-        self.shallow_clone = loader.add_bool_option(
-            "shallow-clone",
-            default=True,
-            help="Perform a shallow `git clone` when cloning new projects. This can save a lot of time for large"
-            "repositories such as FreeBSD or LLVM. Use `git fetch --unshallow` to convert to a non-shallow clone",
-        )
-
-        self.fpga_custom_env_setup_script = loader.add_optional_path_option(
-            "beri-fpga-env-setup-script",
-            group=loader.path_group,
-            help="Custom script to source to setup PATH and quartus, default to using cheri-cpu/cheri/setup.sh",
-        )
-
         self.local_arm_none_eabi_toolchain_relpath = Path("arm-none-eabi-sdk")
-        self.arm_none_eabi_toolchain_prefix: str = loader.add_option(
-            "arm-none-eabi-prefix",
-            default=ComputedDefaultValue(_default_arm_none_eabi_prefix, ""),
-            group=loader.path_group,
-            help="Prefix for arm-none-eabi-gcc binaries (e.g. /usr/bin/arm-none-eabi-). Available at"
-            "https://developer.arm.com/tools-and-software/open-source-software/"
-            "developer-tools/gnu-toolchain/gnu-rm/downloads",
-        )
-
-        self.build_morello_firmware_from_source = loader.add_bool_option(
-            "build-morello-firmware-from-source",
-            help_hidden=False,
-            help="Build the firmware from source instead of downloading the latest release.",
-        )
-
-        self.list_kernels = loader.add_bool_option(
-            "list-kernels", group=loader.action_group, help="List available kernel configs to run and exit"
-        )
-
-        self.remote_morello_board: Optional[str] = loader.add_optional_option(
-            "remote-morello-board",
-            type=str,
-            help="SSH hostname of a Morello board. When set, some projects will run their "
-            "test suites on the remote board instead of QEMU.",
-        )
-
         self.targets: list[str] = []
-        self.__optional_properties = [
-            "internet_connection_last_checked_at",
-            "start_after",
-            "start_with",
-        ]
 
     def load(self) -> None:
         self.loader.load()
@@ -854,19 +880,19 @@ class CheriConfig(ConfigBase, metaclass=ABCMeta):
         return default_test_ssh_key_path
 
     def _ensure_required_properties_set(self) -> bool:
-        all_annotations = {}
+        all_annotations: dict[str, typing.Any] = {}
         for cls in reversed(type(self).__mro__):
             if sys.version_info >= (3, 10):
                 all_annotations.update(inspect.get_annotations(cls))
             else:
                 # For older Python versions, use __annotations__. Note: this field was removed in 3.14
                 all_annotations.update(getattr(cls, "__annotations__", {}))
-        for key in itertools.chain(self.__dict__.keys(), all_annotations.keys()):
+        for key in all_annotations:
+            if key in ("start_after", "start_with"):
+                continue
             try:
                 # don't do the descriptor stuff:
                 value = inspect.getattr_static(self, key)
-                if key in self.__optional_properties:
-                    continue
                 if value is None:
                     raise RuntimeError("Required property " + key + " is not set!")
             except AttributeError:
@@ -886,15 +912,6 @@ class CheriConfig(ConfigBase, metaclass=ABCMeta):
                     print("Not adding", target_name, "dependency for", requested_by, "due to filter", regex)
                 return True
         return False
-
-    # ConfigOptionBase descriptors are stored on the instance (self.__dict__) rather than the class, so
-    # object.__getattribute__ does not automatically invoke their __get__() method.
-    def __getattribute__(self, item) -> "typing.Any":
-        v = object.__getattribute__(self, item)
-        if hasattr(v, "__get__"):
-            # noinspection PyCallingNonCallable
-            return v.__get__(self, self.__class__)
-        return v
 
     @classmethod
     def get_user_name(cls) -> str:

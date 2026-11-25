@@ -526,9 +526,9 @@ class CommandLineConfigLoader(ConfigLoaderBase):
         **kwargs,
     ) -> typing.Any:
         if not self.is_needed_for_completion(name, shortname, type):
-            # We are autocompleting and there is a prefix that won't match this option, so we just return the
-            # default value since it won't be displayed anyway. This should noticeably speed up tab-completion.
-            return default
+            # We are autocompleting and there is a prefix that won't match this option, so we just return None
+            # since it won't be displayed anyway. This should noticeably speed up tab-completion.
+            return None
         argparse_type = type
         if isinstance(type, builtins.type) and issubclass(type, Enum):
             # Handle enums as the argparse type
