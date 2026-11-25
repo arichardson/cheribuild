@@ -62,6 +62,9 @@ from ..projects.simple_project import SimpleProject
 from ..utils import OSInfo, is_jenkins_build, warning_message
 
 if typing.TYPE_CHECKING:
+    from ..projects.cross.cheribsd import BuildFreeBSD
+    from ..projects.disk_image import BuildDiskImageBase
+    from ..projects.project import Project
     from ..projects.run_qemu import ChosenQEMU
 
     # Provide SimpleProject attributes to type checkers without altering runtime MRO.
@@ -165,11 +168,12 @@ class _ClangBasedTargetInfo(TargetInfo, ABC):
     def default_install_dir(self, install_dir: DefaultInstallDir) -> Path:
         if install_dir == DefaultInstallDir.ROOTFS_OPTBASE:
             project = self.project
-            path_in_rootfs: str = getattr(project, "path_in_rootfs", "")
+            if typing.TYPE_CHECKING:
+                assert isinstance(project, Project)
+            path_in_rootfs: Optional[str] = getattr(project, "path_in_rootfs", None)
             if path_in_rootfs:
                 assert path_in_rootfs.startswith("/"), path_in_rootfs
                 return self._rootfs_path() / path_in_rootfs[1:]
-            # noinspection PyUnresolvedReferences,PyProtectedMember
             return self._rootfs_path() / "opt" / self.install_prefix_dirname / project._rootfs_install_dir_name
         elif install_dir == DefaultInstallDir.KDE_PREFIX:
             return Path(self._rootfs_path(), "opt", self.install_prefix_dirname, "kde")
@@ -366,45 +370,6 @@ class _ClangBasedTargetInfo(TargetInfo, ABC):
             project.warning("Compiler flags might be wong, only native + MIPS checked so far")
         return result
 
-    @classmethod
-    def get_riscv_arch_string(cls, xtarget: CrossCompileTarget, config: CheriConfig, softfloat: Optional[bool]) -> str:
-        assert xtarget.is_riscv(include_purecap=True)
-        # Use the insane RISC-V arch string to enable CHERI
-        if xtarget.is_riscv_y():
-            base = "y"
-        else:
-            base = "i"
-        arch_string = "rv" + str(xtarget.cpu_architecture.word_bits()) + base + "ma"
-        if not softfloat:
-            arch_string += "fd"
-        arch_string += "c"
-        if xtarget.is_hybrid_or_purecap_cheri():
-            if xtarget.is_riscv_y():
-                arch_string += "zyhybrid_zylg"
-            elif xtarget.is_experimental_cheri093_std():
-                arch_string += "zcherihybrid_zcherilevels"
-            else:
-                arch_string += "xcheri"
-        return arch_string
-
-    @classmethod
-    def get_riscv_abi(cls, xtarget: CrossCompileTarget, *, softfloat: Optional[bool]) -> str:
-        assert xtarget.is_riscv(include_purecap=True)
-        xlen = xtarget.cpu_architecture.word_bits()
-        purecap = xtarget.is_cheri_purecap()
-        abi = ""
-        if xlen == 32:
-            abi += "i"
-        abi += "l"
-        if not purecap:
-            abi += "p"
-        abi += str(xlen)
-        if purecap:
-            abi += "pc" + str(xlen * 2)
-        if not softfloat:
-            abi += "d"
-        return abi
-
 
 class FreeBSDTargetInfo(_ClangBasedTargetInfo):
     shortname: str = "FreeBSD"
@@ -425,6 +390,8 @@ class FreeBSDTargetInfo(_ClangBasedTargetInfo):
         # We don't want to call setup() yet on the FreeBSD instance (not needed to get the compiler)
         # noinspection PyProtectedMember
         fbsd = self._get_sdk_root_class(xtarget)._get_instance_no_setup(self.project, cross_target=xtarget)
+        if typing.TYPE_CHECKING:
+            assert isinstance(fbsd, BuildFreeBSD)
         configured_path = fbsd.build_toolchain_root_dir
         if configured_path is None:
             # If we couldn't find a working system compiler, default to cheribuild-compiled upstream LLVM.
@@ -606,7 +573,8 @@ class FreeBSDTargetInfo(_ClangBasedTargetInfo):
                     config=self.config,
                     caller=self.project,
                 )
-                # noinspection PyUnresolvedReferences
+                if typing.TYPE_CHECKING:
+                    assert isinstance(instance, BuildDiskImageBase)
                 disk_image_path = instance.disk_image_path
                 if not disk_image_path.exists():
                     self.project.dependency_error(
@@ -668,11 +636,12 @@ class FreeBSDTargetInfo(_ClangBasedTargetInfo):
         if mount_sysroot and not has_test_extra_arg_override("--sysroot-dir"):
             cmd.extend(["--sysroot-dir", self.sysroot_dir])
         if mount_installdir:
+            if typing.TYPE_CHECKING:
+                assert isinstance(self.project, Project)
             if not has_test_extra_arg_override("--install-destdir"):
-                # noinspection PyUnresolvedReferences
+                assert self.project.destdir is not None
                 cmd.extend(["--install-destdir", self.project.destdir])
             if not has_test_extra_arg_override("--install-prefix"):
-                # noinspection PyUnresolvedReferences
                 cmd.extend(["--install-prefix", self.project.install_prefix])
         if disk_image_path and not has_test_extra_arg_override("--disk-image"):
             cmd.extend(["--disk-image", disk_image_path])
@@ -1317,6 +1286,10 @@ class ArmNoneEabiGccTargetInfo(TargetInfo):
     def strip_tool(self) -> Path:
         return self.bindir / (self.binary_prefix + "strip")
 
+    @property
+    def objcopy(self) -> Path:
+        return self.bindir / (self.binary_prefix + "objcopy")
+
     @classmethod
     def essential_compiler_and_linker_flags_impl(cls, *args, **kwargs) -> "list[str]":
         # This version of GCC should work without any additional flags
@@ -1400,6 +1373,10 @@ class LinuxGccTargetInfo(TargetInfo):
     @property
     def strip_tool(self) -> Path:
         return self._get_tool_path_for_arch("strip")
+
+    @property
+    def objcopy(self) -> Path:
+        return self._get_tool_path_for_arch("objcopy")
 
     @classmethod
     def essential_compiler_and_linker_flags_impl(cls, *args, **kwargs) -> "list[str]":

@@ -1229,6 +1229,7 @@ class BuildFreeBSD(BuildFreeBSDBase):
 
     def _list_kernel_configs(self) -> None:
         """Emit a list of valid kernel configurations that can be given as --kernel-config overrides"""
+        assert isinstance(self.target_info, FreeBSDTargetInfo)
         conf_dir = self.source_dir / "sys" / self.target_info.freebsd_target / "conf"
         configs = conf_dir.glob("*")
         blacklist = ["NOTES", "LINT", "DEFAULTS"]
@@ -1525,6 +1526,7 @@ class BuildFreeBSD(BuildFreeBSDBase):
             # By default also create a sysroot when installing world
             installsysroot_args = install_world_args.copy()
             if self.has_installsysroot_target:
+                assert isinstance(self.target_info, FreeBSDTargetInfo)
                 # No need for the files in /usr/share and the METALOG file
                 installsysroot_args.set(NO_SHARE=True)
                 installsysroot_args.set_env(DESTDIR=self.target_info.get_non_rootfs_sysroot_dir())

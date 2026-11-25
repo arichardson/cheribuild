@@ -42,6 +42,9 @@ from ..filesystemutils import FileSystemUtils
 from ..processutils import CompilerInfo, cached_get_homebrew_prefix, get_compiler_info
 from ..utils import OSInfo, fatal_error, status_update, warning_message
 
+if typing.TYPE_CHECKING:  # no-combine
+    from ..projects.project import Project  # no-combine
+
 __all__ = [
     "AArch64FloatSimdOptions",
     "AbstractProject",
@@ -401,6 +404,51 @@ class TargetInfo(ABC):
     @abstractmethod
     def strip_tool(self) -> Path: ...
 
+    @property
+    @abstractmethod
+    def objcopy(self) -> Path: ...
+
+    @classmethod
+    def get_riscv_arch_string(
+        cls, xtarget: "CrossCompileTarget", config: CheriConfig, softfloat: Optional[bool]
+    ) -> str:
+        assert xtarget.is_riscv(include_purecap=True)
+        # Use the insane RISC-V arch string to enable CHERI
+        if xtarget.is_riscv_y():
+            base = "y"
+        else:
+            base = "i"
+        arch_string = "rv" + str(xtarget.cpu_architecture.word_bits()) + base + "ma"
+        if not softfloat:
+            arch_string += "fd"
+        arch_string += "c"
+        if xtarget.is_hybrid_or_purecap_cheri():
+            if xtarget.is_riscv_y():
+                arch_string += "zyhybrid_zylg"
+            elif xtarget.is_experimental_cheri093_std():
+                arch_string += "zcherihybrid_zcherilevels"
+            else:
+                arch_string += "xcheri"
+        return arch_string
+
+    @classmethod
+    def get_riscv_abi(cls, xtarget: "CrossCompileTarget", *, softfloat: Optional[bool]) -> str:
+        assert xtarget.is_riscv(include_purecap=True)
+        xlen = xtarget.cpu_architecture.word_bits()
+        purecap = xtarget.is_cheri_purecap()
+        abi = ""
+        if xlen == 32:
+            abi += "i"
+        abi += "l"
+        if not purecap:
+            abi += "p"
+        abi += str(xlen)
+        if purecap:
+            abi += "pc" + str(xlen * 2)
+        if not softfloat:
+            abi += "d"
+        return abi
+
     @classmethod
     @abstractmethod
     def essential_compiler_and_linker_flags_impl(
@@ -455,9 +503,9 @@ class TargetInfo(ABC):
         if install_dir == DefaultInstallDir.DO_NOT_INSTALL:
             return _DO_NOT_INSTALL_PATH
         elif install_dir == DefaultInstallDir.IN_BUILD_DIRECTORY:
-            # noinspection PyUnresolvedReferences
-            build_dir = self.project.build_dir  # pyrefly: ignore[missing-attribute]
-            return build_dir / "test-install-prefix"
+            if typing.TYPE_CHECKING:
+                assert isinstance(self.project, Project)
+            return self.project.build_dir / "test-install-prefix"
         elif install_dir == DefaultInstallDir.CUSTOM_INSTALL_DIR:
             return _INVALID_INSTALL_DIR
         raise NotImplementedError(f"Unsupported {install_dir} for {self}")
@@ -729,6 +777,10 @@ class NativeTargetInfo(TargetInfo):
     @property
     def strip_tool(self) -> Path:
         return self.c_compiler.parent / "strip"
+
+    @property
+    def objcopy(self) -> Path:
+        return self.c_compiler.parent / "objcopy"
 
     @classmethod
     def is_freebsd(cls) -> bool:
