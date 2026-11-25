@@ -487,49 +487,23 @@ class CommandLineConfigLoader(ConfigLoaderBase):
             help="Show all help options, including the target-specific ones.",
         )
 
-    @typing.overload
-    def add_option(
-        self,
-        name: str,
-        shortname=None,
-        *,
-        type: "type[str]" = str,
-        default: "Union[ComputedDefaultValue[str], Optional[str], Callable[[ConfigBase, typing.Any], str]]" = None,
-        group=None,
-        help_hidden=False,
-        **kwargs,
-    ) -> str: ...
-
-    @typing.overload
-    def add_option(
-        self,
-        name: str,
-        shortname=None,
-        *,
-        type: "Union[type[T], Callable[[str], T]]",
-        default: "Union[ComputedDefaultValue[T], Optional[T], Callable[[ConfigBase, typing.Any], T]]" = None,
-        group=None,
-        help_hidden=False,
-        **kwargs,
-    ) -> T: ...
-
     # noinspection PyShadowingBuiltins
     def add_option(
         self,
         name: str,
-        shortname=None,
+        shortname: Optional[str] = None,
         *,
-        type=str,
-        default=None,
+        type: "Union[type[T], Callable[[str], T]]",
+        default: "Union[ComputedDefaultValue[T], Optional[T], Callable[[Any, Any], T]]" = None,
         group=None,
         help_hidden=False,
         **kwargs,
-    ) -> typing.Any:
+    ) -> "Optional[ConfigOptionBase[T]]":
         if not self.is_needed_for_completion(name, shortname, type):
             # We are autocompleting and there is a prefix that won't match this option, so we just return None
             # since it won't be displayed anyway. This should noticeably speed up tab-completion.
             return None
-        argparse_type = type
+        argparse_type: Union[builtins.type[T], Callable[[str], T]] = type
         if isinstance(type, builtins.type) and issubclass(type, Enum):
             # Handle enums as the argparse type
             assert "action" not in kwargs or kwargs["action"] == "append", (
@@ -547,7 +521,7 @@ class CommandLineConfigLoader(ConfigLoaderBase):
             else:
                 # noinspection PyTypeChecker
                 kwargs["choices"] = tuple(t.name.lower() for t in type)
-            argparse_type = _EnumArgparseType(type)
+            argparse_type = typing.cast("Callable[[str], T]", _EnumArgparseType(type))
         return super().add_option(
             name, shortname, default=default, type=argparse_type, group=group, help_hidden=help_hidden, **kwargs
         )

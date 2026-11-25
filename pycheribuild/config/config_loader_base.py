@@ -155,147 +155,21 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
         if self._register_all_target_options_callback is not None:
             self._register_all_target_options_callback()
 
-    @typing.overload
-    def add_commandline_only_option(
-        self,
-        *args,
-        type: "type[str]" = str,
-        default: "ComputedDefaultValue[typing.Any] | str | Callable[[_ConfigType, typing.Any], str]",
-        **kwargs,
-    ) -> str: ...
-
-    @typing.overload
-    def add_commandline_only_option(
-        self,
-        *args,
-        type: "type[T] | Callable[[str], T]",
-        default: "ComputedDefaultValue[typing.Any] | T | Callable[[_ConfigType, typing.Any], T]",
-        **kwargs,
-    ) -> T: ...
-
     # noinspection PyShadowingBuiltins
-    def add_commandline_only_option(
-        self,
-        *args,
-        type=str,
-        default,
-        **kwargs,
-    ):
-        """
-        :return: A config option that is always loaded from the command line no matter what the default is
-        """
-        return self.add_option(
-            *args, type=type, default=default, option_cls=self.__command_line_only_options_cls, **kwargs
-        )
-
-    @typing.overload
-    def add_optional_commandline_only_option(
-        self,
-        *args,
-        type: "type[str]" = str,
-        default: "ComputedDefaultValue[typing.Any] | str | Callable[[_ConfigType, typing.Any], str] | None" = None,
-        **kwargs,
-    ) -> Optional[str]: ...
-
-    @typing.overload
-    def add_optional_commandline_only_option(
-        self,
-        *args,
-        type: "type[T] | Callable[[str], T]",
-        default: "ComputedDefaultValue[typing.Any] | T | Callable[[_ConfigType, typing.Any], T] | None" = None,
-        **kwargs,
-    ) -> Optional[T]: ...
-
-    # noinspection PyShadowingBuiltins
-    def add_optional_commandline_only_option(
-        self,
-        *args,
-        type=str,
-        default=None,
-        **kwargs,
-    ):
-        """
-        :return: A config option that is always loaded from the command line no matter what the default is
-        """
-        return self.add_option(
-            *args, type=type, default=default, option_cls=self.__command_line_only_options_cls, **kwargs
-        )
-
-    def add_commandline_only_bool_option(self, *args, default=False, **kwargs) -> bool:
-        assert default is False or kwargs.get("negatable") is True
-        return self.add_commandline_only_option(
-            *args,
-            default=default,
-            negatable=kwargs.pop("negatable", False),
-            type=bool,
-            **kwargs,
-        )
-
-    def add_commandline_only_list_option(
-        self,
-        *args,
-        default: "Optional[list[T]]" = None,
-        element_type: "type[T] | Callable[[str], T]",
-        **kwargs,
-    ) -> "list[T]":
-        return typing.cast(
-            list[T],
-            self.add_commandline_only_option(
-                *args,
-                default=[] if default is None else default,
-                type=element_type,
-                is_list=True,
-                **kwargs,
-            ),
-        )
-
-    @typing.overload
     def add_option(
         self,
         name: str,
-        shortname=None,
-        *,
-        type: "type[str]" = str,
-        default: "Union[ComputedDefaultValue[str], Optional[str], Callable[[_ConfigType, typing.Any], str]]",
-        _owning_class: "Optional[type]" = None,
-        _xtarget: typing.Any = None,
-        _fallback_names: "Optional[list[str]]" = None,
-        option_cls: "Optional[type[ConfigOptionBase[str]]]" = None,
-        **kwargs,
-    ) -> str: ...
-
-    @typing.overload
-    def add_option(
-        self,
-        name: str,
-        shortname=None,
+        shortname: Optional[str] = None,
         *,
         type: "Union[type[T], Callable[[str], T]]",
-        default: "Union[ComputedDefaultValue[T], Optional[T], Callable[[_ConfigType, typing.Any], T]]",
+        default: "Union[ComputedDefaultValue[T], Optional[T], Callable[[typing.Any, typing.Any], T]]" = None,
         _owning_class: "Optional[type]" = None,
         _xtarget: typing.Any = None,
         _fallback_names: "Optional[list[str]]" = None,
-        option_cls: "Optional[type[ConfigOptionBase[T]]]" = None,
-        **kwargs,
-    ) -> T: ...
-
-    # noinspection PyShadowingBuiltins
-    def add_option(
-        self,
-        name: str,
-        shortname=None,
-        *,
-        type=str,
-        default,
-        _owning_class: "Optional[type]" = None,
-        _xtarget: typing.Any = None,
-        _fallback_names: "Optional[list[str]]" = None,
-        option_cls=None,
         cli_only: bool = False,
         **kwargs,
-    ) -> typing.Any:
-        if option_cls is None:
-            option_cls = self.__command_line_only_options_cls if cli_only else self.__option_cls
+    ) -> "Optional[ConfigOptionBase[T]]":
+        option_cls = self.__command_line_only_options_cls if cli_only else self.__option_cls
         # If there is an option this one inherits the value from (e.g. cheribsd-riscv64-purecap/foo -> cheribsd/foo),
         # we register the fallback option when we first encounter a usage.
         if _fallback_names:
@@ -306,7 +180,7 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
                         fallback_name,
                         type=type,
                         default=None,
-                        option_cls=option_cls,
+                        cli_only=cli_only,
                         is_fallback=True,
                         **kwargs,
                     )
@@ -324,39 +198,6 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
         assert name not in self.options, f"Duplicate option {name}"
         self.options[name] = option
         return option
-
-    @typing.overload
-    def add_optional_option(
-        self, name: str, shortname=None, *, type: "type[str]" = str, default=None, **kwargs
-    ) -> Optional[str]: ...
-
-    @typing.overload
-    def add_optional_option(
-        self, name: str, shortname=None, *, type: "Union[type[T], Callable[[str], T]]", default=None, **kwargs
-    ) -> Optional[T]: ...
-
-    def add_optional_option(self, name: str, shortname=None, *, type=str, default=None, **kwargs) -> typing.Any:
-        return self.add_option(name, shortname, type=type, default=default, **kwargs)
-
-    def add_bool_option(self, name: str, shortname=None, default=False, **kwargs) -> bool:
-        return self.add_option(name, shortname, default=default, type=bool, **kwargs)
-
-    def add_path_option(
-        self,
-        name: str,
-        *,
-        default: "Union[ComputedDefaultValue[Path], Path, Callable[[_ConfigType, typing.Any], Path]]",
-        shortname=None,
-        **kwargs,
-    ) -> Path:
-        # we have to make sure we resolve this to an absolute path because otherwise steps where CWD is different fail!
-        return self.add_option(name, shortname, type=Path, default=default, **kwargs)
-
-    def add_optional_path_option(
-        self, name: str, *, default: "Optional[Path]" = None, shortname=None, **kwargs
-    ) -> Path:
-        # we have to make sure we resolve this to an absolute path because otherwise steps where CWD is different fail!
-        return self.add_option(name, shortname, type=Path, default=default, **kwargs)
 
     @abstractmethod
     def load(self) -> None: ...
@@ -652,17 +493,14 @@ class ConfigOptionDescriptor(typing.Generic[T]):
         group = kwargs.get("group")
         if isinstance(group, ConfigGroup):
             kwargs["group"] = loader.get_group(group)
-        option = typing.cast(
-            Optional[ConfigOptionBase[T]],
-            loader.add_option(
-                self._name,
-                self._shortname,
-                default=self._default_for_registration(kwargs),
-                type=self._kind,
-                help=self._help,
-                cli_only=self._cli_only,
-                **kwargs,
-            ),
+        option = loader.add_option(
+            self._name,
+            self._shortname,
+            default=self._default_for_registration(kwargs),
+            type=self._kind,
+            help=self._help,
+            cli_only=self._cli_only,
+            **kwargs,
         )
         if option is not None:
             loader._descriptor_options[(self,)] = option

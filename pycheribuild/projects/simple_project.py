@@ -814,21 +814,18 @@ class SimpleProject(FileSystemUtils, ABC):
             tgt_obj._config_file_aliases if tgt_obj is not None else cls.__dict__.get("_config_file_aliases", tuple())
         )
         legacy_alias_target_names = [tgt + "/" + name for tgt in config_file_aliases]
-        return typing.cast(
-            ConfigOptionBase[T],
-            config_loader.add_option(
-                fullname,
-                shortname,
-                type=kind,
-                default=default,
-                _owning_class=cls,
-                _xtarget=xtarget,
-                group=group,
-                help_hidden=help_hidden,
-                _fallback_names=fallback_config_names,
-                _legacy_alias_names=legacy_alias_target_names,
-                **kwargs,
-            ),
+        return config_loader.add_option(
+            fullname,
+            shortname,
+            type=kind,
+            default=default,
+            _owning_class=cls,
+            _xtarget=xtarget,
+            group=group,
+            help_hidden=help_hidden,
+            _fallback_names=fallback_config_names,
+            _legacy_alias_names=legacy_alias_target_names,
+            **kwargs,
         )
 
     with_clean = BoolConfigOption(
