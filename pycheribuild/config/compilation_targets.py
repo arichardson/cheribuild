@@ -233,10 +233,8 @@ class _ClangBasedTargetInfo(TargetInfo, ABC):
     def get_target_triple(self, *, include_version: bool) -> str:
         return self.triple_for_target(self.target, self.config, include_version=include_version)
 
-    @classmethod
     def essential_compiler_and_linker_flags_impl(
-        cls,
-        instance: "_ClangBasedTargetInfo",
+        self,
         *,
         xtarget: "CrossCompileTarget",
         softfloat: Optional[bool] = None,
@@ -244,8 +242,8 @@ class _ClangBasedTargetInfo(TargetInfo, ABC):
         default_flags_only=False,
     ):
         assert xtarget is not None
-        config = instance.config
-        project = instance.project
+        config = self.config
+        project = self.project
         if softfloat is None:
             softfloat = project.uses_softfloat_by_default()
         # noinspection PyProtectedMember
@@ -255,22 +253,22 @@ class _ClangBasedTargetInfo(TargetInfo, ABC):
                 fatal_when_pretending=True,
             )
         # When cross compiling we need at least -target=
-        result = ["-target", cls.triple_for_target(xtarget, project.config, include_version=True)]
+        result = ["-target", self.triple_for_target(xtarget, project.config, include_version=True)]
         # And usually also --sysroot
         if project.needs_sysroot():
-            result.append("--sysroot=" + str(instance.sysroot_dir))
-            if perform_sanity_checks and project.is_nonexistent_or_empty_dir(instance.sysroot_dir):
+            result.append("--sysroot=" + str(self.sysroot_dir))
+            if perform_sanity_checks and project.is_nonexistent_or_empty_dir(self.sysroot_dir):
                 project.fatal(
                     "Project",
                     project.target,
                     "needs a sysroot, but",
-                    instance.sysroot_dir,
+                    self.sysroot_dir,
                     " is empty or does not exist.",
                 )
-        result += ["-B" + str(instance._compiler_dir)]
+        result += ["-B" + str(self._compiler_dir)]
 
         if not default_flags_only and project.auto_var_init != AutoVarInit.NONE:
-            compiler = get_compiler_info(instance.c_compiler, config=config)
+            compiler = get_compiler_info(self.c_compiler, config=config)
             valid_clang_version = compiler.is_clang and compiler.version >= (8, 0)
             # We should have at least 8.0.0 unless the user explicitly selected an incompatible clang
             if valid_clang_version:
@@ -288,7 +286,7 @@ class _ClangBasedTargetInfo(TargetInfo, ABC):
             # Floating point ABI:
             float_abi = MipsFloatAbi.SOFT if softfloat else MipsFloatAbi.HARD
             result.append(float_abi.clang_float_flag())
-            if cls.is_baremetal() or cls.is_rtems():
+            if self.is_baremetal() or self.is_rtems():
                 if xtarget.is_cheri_purecap([CPUArchitecture.MIPS64]):
                     assert float_abi == MipsFloatAbi.SOFT  # For now use soft-float to avoid compiler crashes
                     # The baremetal driver doesn't add -fPIC for CHERI
@@ -300,7 +298,7 @@ class _ClangBasedTargetInfo(TargetInfo, ABC):
                     result.append("-mno-abicalls")
 
             # CPU flags (currently always BERI):
-            if cls.is_cheribsd():
+            if self.is_cheribsd():
                 result.append("-mcpu=beri")
             if xtarget.is_cheri_purecap():
                 result.extend(["-mabi=purecap", "-mcpu=beri", "-cheri=" + config.mips_cheri_bits_str])
@@ -317,10 +315,10 @@ class _ClangBasedTargetInfo(TargetInfo, ABC):
                     result.append("-mcpu=beri")
         elif xtarget.is_riscv(include_purecap=True):
             # Use the insane RISC-V arch string to enable CHERI
-            result.append("-march=" + cls.get_riscv_arch_string(xtarget, config, softfloat=softfloat))
-            result.append("-mabi=" + cls.get_riscv_abi(xtarget, softfloat=softfloat))
+            result.append("-march=" + self.get_riscv_arch_string(xtarget, config, softfloat=softfloat))
+            result.append("-mabi=" + self.get_riscv_abi(xtarget, softfloat=softfloat))
             result.append(
-                "-mrelax" if _linker_supports_riscv_relaxations(instance.linker, config, xtarget) else "-mno-relax"
+                "-mrelax" if _linker_supports_riscv_relaxations(self.linker, config, xtarget) else "-mno-relax"
             )
             if xtarget.is_cheri_purecap() and xtarget.is_riscv_y_or_cheri093():
                 # Necessary for library compartmentalisation ABI
@@ -341,13 +339,13 @@ class _ClangBasedTargetInfo(TargetInfo, ABC):
                     ]
                 )
 
-            if cls.is_baremetal() or cls.is_rtems():
+            if self.is_baremetal() or self.is_rtems():
                 # Both RTEMS and baremetal FreeRTOS are linked above 0x80000000
                 result.append("-mcmodel=medany")
         elif xtarget.is_aarch64(include_purecap=True):
             fp_simd_option = AArch64FloatSimdOptions.SOFT if softfloat else config.aarch64_fp_and_simd_options
             march_suffix = fp_simd_option.clang_march_flag()
-            if cls.uses_morello_llvm:
+            if self.uses_morello_llvm:
                 # When building with the Morello compiler, we use the Morello CPU as the basline.
                 # This makes a noticeable difference for plain aarch64 (v8.2 instead of v8.0) and also enables a few
                 # extensions that are not enabled by -march=morello (crypto+crc32)
@@ -359,7 +357,7 @@ class _ClangBasedTargetInfo(TargetInfo, ABC):
                 else:
                     result.append("-mabi=aapcs")
             else:
-                if cls.uses_morello_llvm:
+                if self.uses_morello_llvm:
                     # -mcpu=rainier enables capabilities unless -march=morello+noa64c is also passed
                     result.append(f"-march=morello+noa64c{march_suffix}")
                 else:
@@ -757,11 +755,10 @@ class CheriBSDTargetInfo(FreeBSDTargetInfo):
     def cheribsd_version(self) -> "Optional[int]":
         return sys_param_h_cheribsd_version(self.sysroot_dir)
 
-    @classmethod
-    def essential_compiler_and_linker_flags_impl(cls, instance: "CheriBSDTargetInfo", *args, xtarget, **kwargs):
-        result = super().essential_compiler_and_linker_flags_impl(instance, *args, xtarget=xtarget, **kwargs)
+    def essential_compiler_and_linker_flags_impl(self, *args, xtarget, **kwargs):
+        result = super().essential_compiler_and_linker_flags_impl(*args, xtarget=xtarget, **kwargs)
         if xtarget.is_hybrid_or_purecap_cheri():
-            result.extend(cheribsd_version_dependent_flags(instance.cheribsd_version(), xtarget))
+            result.extend(cheribsd_version_dependent_flags(self.cheribsd_version(), xtarget))
         return result
 
 
@@ -1081,8 +1078,7 @@ class PicolibcBaremetalTargetInfo(BaremetalClangTargetInfo):
 set(CMAKE_DL_LIBS "")
 """
 
-    @classmethod
-    def essential_compiler_and_linker_flags_impl(cls, *args, xtarget: "CrossCompileTarget", **kwargs) -> "list[str]":
+    def essential_compiler_and_linker_flags_impl(self, *args, xtarget: "CrossCompileTarget", **kwargs) -> "list[str]":
         result = super().essential_compiler_and_linker_flags_impl(*args, xtarget=xtarget, **kwargs)
         # We are linking baremetal binaries -> always use local-exec TLS
         result.append("-ftls-model=local-exec")
@@ -1215,8 +1211,7 @@ class MorelloBaremetalTargetInfo(BaremetalFreestandingTargetInfo):
             return "aarch64-unknown-elf"
         assert False, "Other baremetal cases have not been tested yet!"
 
-    @classmethod
-    def essential_compiler_and_linker_flags_impl(cls, *args, xtarget, **kwargs) -> "list[str]":
+    def essential_compiler_and_linker_flags_impl(self, *args, xtarget, **kwargs) -> "list[str]":
         if xtarget.cpu_architecture == CPUArchitecture.ARM32 or xtarget.is_aarch64(include_purecap=True):
             return super().essential_compiler_and_linker_flags_impl(*args, xtarget=xtarget, **kwargs)
         raise ValueError("Other baremetal cases have not been tested yet!")
@@ -1290,8 +1285,7 @@ class ArmNoneEabiGccTargetInfo(TargetInfo):
     def objcopy(self) -> Path:
         return self.bindir / (self.binary_prefix + "objcopy")
 
-    @classmethod
-    def essential_compiler_and_linker_flags_impl(cls, *args, **kwargs) -> "list[str]":
+    def essential_compiler_and_linker_flags_impl(self, *args, **kwargs) -> "list[str]":
         # This version of GCC should work without any additional flags
         return []
 
@@ -1378,8 +1372,7 @@ class LinuxGccTargetInfo(TargetInfo):
     def objcopy(self) -> Path:
         return self._get_tool_path_for_arch("objcopy")
 
-    @classmethod
-    def essential_compiler_and_linker_flags_impl(cls, *args, **kwargs) -> "list[str]":
+    def essential_compiler_and_linker_flags_impl(self, *args, **kwargs) -> "list[str]":
         return []
 
     @classmethod

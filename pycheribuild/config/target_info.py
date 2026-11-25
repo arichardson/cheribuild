@@ -451,11 +451,9 @@ class TargetInfo(ABC):
             abi += "d"
         return abi
 
-    @classmethod
     @abstractmethod
     def essential_compiler_and_linker_flags_impl(
-        cls,
-        instance: "TargetInfo",
+        self,
         *,
         xtarget: "CrossCompileTarget",
         perform_sanity_checks=True,
@@ -465,7 +463,7 @@ class TargetInfo(ABC):
         """
         :return: flags such as -target + -mabi which are needed for both compiler and linker
         """
-        ...
+        raise NotImplementedError()
 
     def get_essential_compiler_and_linker_flags(
         self,
@@ -475,7 +473,6 @@ class TargetInfo(ABC):
         softfloat: Optional[bool] = None,
     ) -> "list[str]":
         return self.essential_compiler_and_linker_flags_impl(
-            self,
             perform_sanity_checks=perform_sanity_checks,
             xtarget=xtarget if xtarget is not None else self.target,
             default_flags_only=default_flags_only,
@@ -876,10 +873,8 @@ class NativeTargetInfo(TargetInfo):
             result.append(str(prefix / "lib/pkgconfig"))
         return result
 
-    @classmethod
     def essential_compiler_and_linker_flags_impl(
-        cls,
-        instance: "TargetInfo",
+        self,
         *,
         xtarget: "CrossCompileTarget",
         perform_sanity_checks=True,
@@ -887,8 +882,8 @@ class NativeTargetInfo(TargetInfo):
         softfloat: Optional[bool] = None,
     ) -> "list[str]":
         result = []
-        if instance.project.auto_var_init != AutoVarInit.NONE:
-            compiler = instance.project.get_compiler_info(instance.c_compiler)
+        if self.project.auto_var_init != AutoVarInit.NONE:
+            compiler = self.project.get_compiler_info(self.c_compiler)
             if compiler.is_apple_clang:
                 # Not sure which apple clang version is the first to support it but 11.0.3 on my system does
                 valid_clang_version = compiler.version >= (11, 0)
@@ -896,12 +891,10 @@ class NativeTargetInfo(TargetInfo):
                 # Clang 8.0.0 is the first to support auto-var-init
                 valid_clang_version = compiler.is_clang and compiler.version >= (8, 0)
             if valid_clang_version:
-                result += instance.project.auto_var_init.clang_flags()
+                result += self.project.auto_var_init.clang_flags()
             else:
-                instance.project.fatal(
-                    "Requested automatic variable initialization, but don't know how to for", compiler
-                )
-        if cls.is_cheribsd():
+                self.project.fatal("Requested automatic variable initialization, but don't know how to for", compiler)
+        if self.is_cheribsd():
             if xtarget.is_hybrid_or_purecap_cheri():
                 cheribsd_version = sys_param_h_cheribsd_version(Path("/"))
                 result.extend(cheribsd_version_dependent_flags(cheribsd_version, xtarget))
@@ -913,7 +906,7 @@ class NativeTargetInfo(TargetInfo):
                     result.append("-mabi=aapcs")  # in case cc defaults to -mabi=purecap
                 result.append("-mcpu=rainier")
             else:
-                instance.project.fatal("Native CheriBSD compilation currently only supported for Morello targets")
+                self.project.fatal("Native CheriBSD compilation currently only supported for Morello targets")
         return result  # default host compiler should not need any extra flags
 
 
