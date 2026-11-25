@@ -116,30 +116,9 @@ class TargetBase(abc.ABC):
     def reset(self) -> None:
         pass
 
-    def should_run_before(self, other: "TargetBase") -> bool:
-        # if this target is one of the dependencies order it before
-        other_deps = other.cached_dependencies()
-        # print("other deps:", other_deps)
-        if self in other_deps:
-            # print(self, "is in", other, "deps -> is less")
-            return True
-        # and if it is the other way around we are not less
-        self_deps = self.cached_dependencies()
-        if other in self_deps:
-            # print(other, "is in", self, "deps -> is greater")
-            return False
-        # Run targets come last, preceded by disk-image targets. Otherwise the order is unspecified, but total since
-        # we include name in the sorting decision. However, the order is not transitive, so most sorts won't work!
-        self_order = (self.name.startswith("run"), self.name.startswith("disk-image"), self.name)
-        other_order = (other.name.startswith("run"), other.name.startswith("disk-image"), other.name)
-        return self_order < other_order
-
     def name_sort_order(self) -> "tuple[bool, bool, str]":
-        """Return the order used for sorting when there are no depedencies"""
+        """Return the order used for sorting when there are no dependencies (disk-image-* then run-* last)."""
         return self.name.startswith("run"), self.name.startswith("disk-image"), self.name
-
-    def __lt__(self, other: "TargetBase") -> bool:
-        return self.should_run_before(other)
 
 
 class Target(TargetBase):
@@ -558,7 +537,7 @@ class TargetManager:
 
         result: list[Target] = []
         while priority_queue:
-            # Get the node with the alphabetically smallest name sorting order (run-* first, then alphabetical)
+            # Get the node with the smallest name_sort_order() (alphabetical, with disk-image-* then run-* last)
             _, current_node = heapq.heappop(priority_queue)
             result.append(current_node)
             # For each neighbour, decrease its in-degree and add to priority queue if ready
@@ -569,8 +548,6 @@ class TargetManager:
 
         if len(result) != len(targets):
             raise ValueError("A cycle was detected in the dependency graph.")
-        # Ensure that we got a valid result by running a stable sort and comparing.
-        assert result == list(sorted(result))
         return result
 
     def get_all_targets(self, explicit_targets: "typing.Sequence[TargetBase]", config: CheriConfig) -> "list[Target]":
@@ -641,12 +618,6 @@ class TargetManager:
                 for dep in t._get_or_create_project_no_setup(None, config, None).all_dependency_names(config):
                     if dep not in self._all_targets:
                         sys.exit("Invalid dependency " + dep + " for " + t.project_class.__name__)
-        # targetsSorted = sorted(self._all_targets.values())
-        # print(" ".join(t.name for t in targetsSorted))
-        # assert self._all_targets["llvm"] < self._all_targets["cheribsd"]
-        # assert self._all_targets["llvm"] < self._all_targets["all"]
-        # assert self._all_targets["disk-image"] > self._all_targets["qemu"]
-        # assert self._all_targets["sdk"] > self._all_targets["sdk-sysroot"]
         explicitly_chosen_targets = [self.get_chosen_target(config, target_name) for target_name in config.targets]
         chosen_targets = self.get_all_targets(explicitly_chosen_targets, config)
         for target in chosen_targets:

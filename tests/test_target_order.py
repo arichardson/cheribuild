@@ -106,10 +106,10 @@ def test_cheribsd_sorted_after_llvm():
         "llvm-native",
         "cheribsd-riscv64-hybrid",
     ]
-    cheribsd_target = target_manager.get_target_raw("cheribsd-riscv64-hybrid")
-    llvm_target = target_manager.get_target_raw("llvm-native")
-    assert llvm_target.should_run_before(cheribsd_target)
-    assert not cheribsd_target.should_run_before(llvm_target)
+    assert _sort_targets(["cheribsd-riscv64-hybrid", "llvm-native"], add_dependencies=False) == [
+        "llvm-native",
+        "cheribsd-riscv64-hybrid",
+    ]
 
 
 def test_targets_without_deps_alpabetical():
