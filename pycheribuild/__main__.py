@@ -136,19 +136,17 @@ def check_not_root() -> None:
 def get_config_option_value(option: ConfigOptionBase, config: DefaultCheriConfig) -> str:
     if option.is_fallback_only:
         raise LookupError(
-            f"Option '{option.full_option_name}' cannot be queried since it is a generic fallback value"
+            f"Option '{option.name}' cannot be queried since it is a generic fallback value"
             "for a target-specific option. Please use the target-suffixed on instead."
         )
     if option._owning_class is not None:
-        assert "/" in option.full_option_name, option.full_option_name
+        assert "/" in option.name, option.name
         Target.instantiating_targets_should_warn = False
-        t = target_manager.get_target(
-            option.full_option_name.split("/", 1)[0], config=config, caller="get_config_option"
-        )
+        t = target_manager.get_target(option.name.split("/", 1)[0], config=config, caller="get_config_option")
         obj = t._get_or_create_project_no_setup(None, config, caller=None)
-        return option.__get__(obj, option._owning_class)
+        return option.get_value(config, obj)
     # otherwise it must be a config option on CheriConfig:
-    return option.__get__(config, type(config))
+    return option.get_value(config, config)
 
 
 def real_main() -> None:
@@ -193,10 +191,10 @@ def real_main() -> None:
         cheri_config.quiet = True
         for v in cheri_config.loader.options.values():
             try:
-                json_dict[v.full_option_name] = get_config_option_value(v, cheri_config)
+                json_dict[v.name] = get_config_option_value(v, cheri_config)
             except LookupError:
                 if cheri_config.debug_output:
-                    print("Skipping alias config option", v.full_option_name, file=sys.stderr)
+                    print("Skipping alias config option", v.name, file=sys.stderr)
                 continue
         json.dump(json_dict, sys.stdout, sort_keys=True, cls=MyJsonEncoder, indent=4)
         sys.exit()

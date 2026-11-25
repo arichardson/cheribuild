@@ -30,7 +30,6 @@
 import argparse
 import os
 import sys
-import typing
 from pathlib import Path
 
 from .chericonfig import CheribuildActionEnum, CheriConfig
@@ -289,7 +288,7 @@ class DefaultCheriConfig(CheriConfig):
         "enable-hybrid-for-purecap-rootfs-targets", default=False, help_hidden=True, cli_only=True, help=""
     )
 
-    def __init__(self, loader: "ConfigLoaderBase[typing.Self]", available_targets: "list[str]") -> None:
+    def __init__(self, loader: ConfigLoaderBase, available_targets: "list[str]") -> None:
         super().__init__(loader, action_class=CheribuildAction)
         loader.finalize_options(available_targets)
 

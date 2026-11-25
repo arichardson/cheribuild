@@ -745,7 +745,7 @@ class SimpleProject(FileSystemUtils, ABC):
         return opt
 
     def get_config_option_name(self, option: str) -> str:
-        return self._get_config_option(option).full_option_name
+        return self._get_config_option(option).name
 
     @classmethod
     def _add_config_option(

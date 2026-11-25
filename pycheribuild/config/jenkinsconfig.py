@@ -29,7 +29,6 @@
 #
 
 import os
-import typing
 from pathlib import Path
 
 from .chericonfig import CheribuildActionEnum, CheriConfig
@@ -276,7 +275,7 @@ class JenkinsConfig(CheriConfig):
         "dependencies are not resolved!",
     )
 
-    def __init__(self, loader: "ConfigLoaderBase[typing.Self]", available_targets: "list[str]") -> None:
+    def __init__(self, loader: ConfigLoaderBase, available_targets: "list[str]") -> None:
         super().__init__(loader, action_class=JenkinsAction)
         self.copy_compilation_db_to_source_dir = False
         self.make_without_nice = False

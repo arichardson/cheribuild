@@ -241,7 +241,7 @@ class CheriConfig(ConfigBase, metaclass=ABCMeta):
     include_dependencies: BoolConfigOption
     make_without_nice: BoolConfigOption
     make_jobs: IntConfigOption
-    loader: "ConfigLoaderBase[typing.Self]"
+    loader: ConfigLoaderBase
     action: "ListConfigOption[typing.Any]"
     # Defaulted here so subclasses without CLI options for these (e.g. JenkinsConfig, MockConfig) inherit them
     if typing.TYPE_CHECKING:
@@ -716,7 +716,7 @@ class CheriConfig(ConfigBase, metaclass=ABCMeta):
 
     def __init__(
         self,
-        loader: "ConfigLoaderBase[typing.Self]",
+        loader: ConfigLoaderBase,
         action_class: "type[CheribuildActionEnum]",
     ) -> None:
         super().__init__()

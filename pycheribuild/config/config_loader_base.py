@@ -67,9 +67,6 @@ class _LoadedConfigValue:
         return repr(self.value)
 
 
-_ConfigType = typing.TypeVar("_ConfigType", bound=ConfigBase)
-
-
 class ConfigGroup(Enum):
     ACTION = "action_group"
     DEPENDENCIES = "dependencies_group"
@@ -84,7 +81,7 @@ class ConfigGroup(Enum):
     START_AFTER = "start_after_group"
 
 
-class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
+class ConfigLoaderBase(ABC):
     # will be set later...
     _cheri_config: "Optional[CheriConfig]" = None
     _parsed_args: typing.Any = None
@@ -284,7 +281,7 @@ class ConfigOptionBase(typing.Generic[T], ABC):
         self.is_list = is_list
 
     def load_option(self, config: "ConfigBase", instance: "Optional[object]", raise_err_if_default=False) -> T:
-        result: Optional[_LoadedConfigValue] = self._load_option_impl(config, self.full_option_name)
+        result: Optional[_LoadedConfigValue] = self._load_option_impl(config, self.name)
         # fall back from --qtbase-mips/foo to --qtbase/foo
         # Try aliases first:
         if result is None and self.alias_names is not None:
@@ -320,7 +317,7 @@ class ConfigOptionBase(typing.Generic[T], ABC):
         except ValueError as e:
             fatal_error(
                 "Invalid value for option '",
-                self.full_option_name,
+                self.name,
                 "': could not convert '",
                 result,
                 "': ",
@@ -332,35 +329,20 @@ class ConfigOptionBase(typing.Generic[T], ABC):
 
     @abstractmethod
     def _load_option_impl(self, config: "ConfigBase", target_option_name) -> "Optional[_LoadedConfigValue]":
-        # target_option_name may not be the same as self.full_option_name if we are loading the fallback value
+        # target_option_name may not be the same as self.name if we are loading the fallback value
         raise NotImplementedError()
 
     def debug_msg(self, *args, **kwargs) -> None:
         self._loader.debug_msg(*args, **kwargs)
 
     @property
-    def full_option_name(self) -> str:
-        return self.name
-
-    @property
     def is_default_value(self) -> bool:
         assert self._cached is not None, "Must load value before calling is_default_value()"
         return self._is_default_value
 
-    def __get__(self, instance, owner) -> T:
-        # If instance is None, we can pass the class (owner) as a fallback for instance
-        # so that ComputedDefaultValue can query class attributes/methods if it handles it.
-        lookup_instance = instance if instance is not None else owner
-        assert lookup_instance is not None or not callable(self.default), (
-            f"Tried to access read config option {self.full_option_name} without an object instance. "
-            f"Config options using computed defaults can only be used with an object instance. Owner = {owner}"
-        )
-
-        assert not self._owning_class or issubclass(owner, self._owning_class)
+    def get_value(self, config: "ConfigBase", instance: object) -> T:
         if self._cached is None:
-            assert self._loader._cheri_config is not None
-            # noinspection PyProtectedMember
-            self._cached = self.load_option(self._loader._cheri_config, lookup_instance)
+            self._cached = self.load_option(config, instance)
         return self._cached
 
     def _get_default_value(self, config: "ConfigBase", instance: "Optional[object]" = None) -> Optional[T]:
@@ -383,7 +365,7 @@ class ConfigOptionBase(typing.Generic[T], ABC):
             result = shlex.split(string_value)
             warning_message(
                 "Config option ",
-                self.full_option_name,
+                self.name,
                 " (",
                 string_value,
                 ") should be a list, ",
@@ -557,7 +539,7 @@ class ConfigOptionDescriptor(typing.Generic[T]):
             loader = typing.cast("CheriConfig", instance).loader
             option = self._get_cheri_config_option(loader)
             if option is not None:
-                return option.__get__(instance, owner)
+                return option.get_value(instance, instance)
             if loader.is_completing_arguments:
                 return self._eval_unregistered_default(self._default, instance, instance)
             raise ValueError(f"Option {self._name} on {owner} was not registered!")
@@ -565,7 +547,7 @@ class ConfigOptionDescriptor(typing.Generic[T]):
         loader = instance.config.loader
         option = self._get_option(owner, xtarget, loader)
         if option is not None:
-            return option.__get__(instance, owner)
+            return option.get_value(instance.config, instance)
         is_disabled = not self._check_extra_condition(owner, xtarget)
         if is_disabled or loader.is_completing_arguments:
             val = (
