@@ -7,9 +7,7 @@ from pathlib import Path
 import pytest
 
 sys.path.append(str(Path(__file__).parent.parent))
-# The following line triggers a flake8 warning, but ruff is able to ignore the
-# sys.path modification, so silence the ruff warning while we still use flake8.
-from pycheribuild.mtree import MtreeFile, MtreePath  # noqa: E402, RUF100
+from pycheribuild.mtree import MtreeFile, MtreePath
 
 HAVE_LCHMOD = True
 if "_TEST_SKIP_METALOG" in os.environ:

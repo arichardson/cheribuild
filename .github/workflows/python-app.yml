@@ -52,8 +52,6 @@ jobs:
                 # uv manages its own Python if the runner's system python doesn't
                 # satisfy pyproject.toml, so no actions/setup-python step is needed.
                 run: uv sync --locked --group dev
-            -   name: Lint with flake8
-                run: uv run --frozen flake8
             -   name: Lint with ruff
                 run: uv run --frozen ruff check .
             -   name: Type check with pyrefly
