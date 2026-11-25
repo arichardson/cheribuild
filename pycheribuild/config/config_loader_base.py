@@ -405,7 +405,7 @@ class ConfigOptionBase(typing.Generic[T], ABC):
             is_list = False
         self.is_list = is_list
 
-    def load_option(self, config: "ConfigBase", instance: "Optional[object]", _: type, raise_err_if_default=False) -> T:
+    def load_option(self, config: "ConfigBase", instance: "Optional[object]", raise_err_if_default=False) -> T:
         result: Optional[_LoadedConfigValue] = self._load_option_impl(config, self.full_option_name)
         # fall back from --qtbase-mips/foo to --qtbase/foo
         # Try aliases first:
@@ -481,7 +481,7 @@ class ConfigOptionBase(typing.Generic[T], ABC):
         assert not self._owning_class or issubclass(owner, self._owning_class)
         if self._cached is None:
             # noinspection PyProtectedMember
-            self._cached = self.load_option(self._loader._cheri_config, lookup_instance, owner)
+            self._cached = self.load_option(self._loader._cheri_config, lookup_instance)
         return self._cached
 
     def _get_default_value(self, config: "ConfigBase", instance: "Optional[object]" = None) -> Optional[T]:

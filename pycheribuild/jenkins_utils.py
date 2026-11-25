@@ -113,10 +113,8 @@ def jenkins_override_install_dirs_hack(cheri_config: CheriConfig, install_prefix
             assert isinstance(i, CommandLineConfigOption)
             # But don't change it if it was specified on the command line. Note: This also does the config
             # inheritance: i.e. setting --cheribsd/install-dir will also affect cheribsd-cheri/cheribsd-mips
-            # noinspection PyTypeChecker
-            cls = target.project_class
             try:
-                from_cmdline: Optional[Path] = i.load_option(cheri_config, cls, cls, raise_err_if_default=True)
+                from_cmdline: Optional[Path] = i.load_option(cheri_config, project, raise_err_if_default=True)
             except ValueError:
                 from_cmdline = None
             if from_cmdline is not None:
