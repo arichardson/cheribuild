@@ -326,6 +326,7 @@ class BuildDiskImageBase(SimpleProject):
             entry = self.mtree.get(mtree_path)
             if entry is None and self.config.pretend:
                 return  # We would get a fatal error for non-pretend runs
+            assert entry is not None
             contents = MtreePath(entry.attributes.get("contents", entry.path))
             if contents not in self.stripped_contents:
                 stripped_path = self.tmpdir / entry.path
@@ -941,7 +942,7 @@ class BuildDiskImageBase(SimpleProject):
                     coloured(AnsiColour.yellow, "--" + opt),
                     coloured(AnsiColour.cyan, "to skip this prompt or add"),
                     coloured(AnsiColour.yellow, '"' + opt + '": true'),
-                    coloured(AnsiColour.cyan, "to", self.config.loader.config_file_path),
+                    coloured(AnsiColour.cyan, "to", self.config.loader.config_file_path or "<config file>"),
                 )
                 if not self.query_yes_no("Overwrite?", default_result=True):
                     return  # we are done here
@@ -1159,9 +1160,9 @@ class BuildMinimalCheriBSDDiskImage(BuildDiskImageBase):
         # Add compat libraries (may not exist if it was built with -DWITHOUT_LIB64, etc.)
         for libcompat_dir in ("lib/c18n", "lib32", "lib64", "lib64c", "lib64cb", "lib64cb/c18n", "lib128", "lib128g"):
             fullpath = Path("usr") / libcompat_dir
-            if fullpath not in self.ref_mtree:
-                continue
             entry = self.ref_mtree.get(fullpath)
+            if entry is None:
+                continue
             if "link" in entry.attributes:
                 # add the libcompat symlinks to ensure that we can always use lib64/lib64c in test scripts
                 self.add_from_mtree(self.ref_mtree, fullpath)

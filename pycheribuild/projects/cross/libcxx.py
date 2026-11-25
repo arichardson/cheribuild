@@ -663,6 +663,7 @@ class _BuildLlvmRuntimes(CrossCompileCMakeProject):
                 ssh_args=("-F", str(self.test_ssh_config_path)),
                 config=self.config,
             ):
+                assert self.qemu_instance is not None
                 ssh_key_contents = self.config.test_ssh_key.read_text(encoding="utf-8").strip()
                 return self.fatal(
                     "Cannot connect to ssh host",

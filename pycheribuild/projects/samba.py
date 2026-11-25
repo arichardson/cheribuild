@@ -99,6 +99,7 @@ class BuildSamba(Project):
 
     def configure(self, **kwargs):
         # XXX: Can't call contains_commit inside setup() since we might not have cloned the repo yet.
+        assert isinstance(self.repository, GitRepository)
         if self.repository.contains_commit(self, "91c024dfd8ecf909f23ab8ee3816ae6a4c9b881c", src_dir=self.source_dir):
             # current master branch doesn't need as many workarounds
             self.configure_args.extend(

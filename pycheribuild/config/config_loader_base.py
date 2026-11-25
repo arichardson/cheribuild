@@ -77,6 +77,10 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
     def get_config_prefix() -> str:
         return ""
 
+    @property
+    def config_file_path(self) -> Optional[Path]:
+        return None
+
     # argparse groups used in the command line loader
 
     def __init__(

@@ -39,6 +39,7 @@ class BuildAsio(CrossCompileAutotoolsProject):
         # TODO: add the right flags self.configure_args.append("--foo")
 
     def configure(self, **kwargs):
+        assert self.configure_command is not None
         if not self.configure_command.exists():
             self.run_cmd(self.source_dir / "asio/autogen.sh", cwd=self.source_dir / "asio")
         super().configure(**kwargs)

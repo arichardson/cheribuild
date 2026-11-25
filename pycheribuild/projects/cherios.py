@@ -111,6 +111,7 @@ class LaunchCheriOSQEMU(LaunchQEMUBase):
         self.qemu_user_networking = False
 
     def process(self):
+        assert self.disk_image is not None
         if not self.disk_image.exists():
             if self.query_yes_no("CheriOS disk image is missing. Would you like to create a zero-filled 1MB image?"):
                 size_flag = "bs=128m" if OSInfo.IS_MAC else "bs=128M"

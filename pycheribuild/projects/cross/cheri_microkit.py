@@ -125,27 +125,33 @@ class BuildCheriMicrokit(CrossCompileAutotoolsProject):
             "--llvm",
         ]
 
-        if self.boards is None:
+        boards = self.boards
+        if boards is None:
             if self.crosscompile_target.is_riscv(include_purecap=True):
-                self.boards = "qemu_virt_riscv64"
+                boards = "qemu_virt_riscv64"
             elif self.crosscompile_target.is_aarch64(include_purecap=True):
-                self.boards = "morello_qemu"
+                boards = "morello_qemu"
+            if boards is not None:
+                self.boards = boards
 
         if not self.build_all:
             cmdline += ["--configs", self.configs]
 
-            if self.boards:
-                cmdline += ["--boards", self.boards]
+            if boards:
+                cmdline += ["--boards", boards]
 
         self.run_cmd(cmdline, cwd=self.source_dir)
 
         if self.example:
+            if not boards:
+                self.fatal("No boards configured for cheri-microkit example build")
+                return
             for config in self.configs.split(","):
                 if self.target_info.target.is_cheri_purecap() and config != "cheri":
                     self.fatal("Can't build purecap userspace on non-CHERI seL4")
 
                 for ex in self.example.split(","):
-                    for board in self.boards.split(","):
+                    for board in boards.split(","):
                         cmdline = [
                             "./pyenv/bin/python",
                             "dev_build.py",

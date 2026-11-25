@@ -35,7 +35,7 @@ import sys
 from enum import Enum
 from functools import cached_property
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from .build_qemu import BuildCheriAllianceQEMU, BuildQEMU, BuildQEMUBase, BuildRVYQEMU, BuildUpstreamQEMU
 from .cross.bbl import BuildBBLNoPayload
@@ -688,7 +688,7 @@ class LaunchQEMUBase(SimpleProject):
                 # Note: multiply by two since most monospace fonts are taller than wide
                 vertical = int(pane.height or "0") * 2 > int(pane.width or "0")
                 self.verbose_print("Current window h =", window.height, "w =", window.width)
-                self.verbose_print("Current pane h =", window.attached_pane.height, "w =", window.attached_pane.width)
+                self.verbose_print("Current pane h =", pane.height, "w =", pane.width)
                 if self.config.pretend:
                     self.info("Would have split current tmux pane", "vertically." if vertical else "horizontally.")
                     self.info("Would have run", coloured(AnsiColour.yellow, command), "in new pane.")
@@ -782,6 +782,7 @@ class AbstractLaunchFreeBSD(LaunchQEMUBase, LaunchFreeBSDInterface):
             if disk_image_instance.use_qcow2:
                 self.disk_image_format = "qcow2"
         else:
+            assert self.freebsd_class is not None
             self.kernel_project = self.freebsd_class.get_instance(self)
 
         if self.kernel_config:
@@ -789,12 +790,7 @@ class AbstractLaunchFreeBSD(LaunchQEMUBase, LaunchFreeBSDInterface):
                 self.fatal("Selected kernel configuration", self.kernel_config, "is not available")
                 self._list_kernel_configs()
         else:
-            config_filters = {}
-            if self.kernel_abi:
-                if self.crosscompile_target.is_hybrid_or_purecap_cheri():
-                    config_filters["kernel_abi"] = self.kernel_abi
-                else:
-                    self.warning("Can not select kernel ABI to run for non-CHERI target, ignoring --kernel-abi")
+            config_filters = self._default_kernel_config_filters()
             self.kernel_config = self.kernel_project.default_kernel_config(ConfigPlatform.QEMU, **config_filters)
 
         if self.qemu_options.can_boot_kernel_directly and self.current_kernel is None:
@@ -805,12 +801,24 @@ class AbstractLaunchFreeBSD(LaunchQEMUBase, LaunchFreeBSDInterface):
                 self._project_specific_options += ["-append", kern_module_path_arg]
         self.rootfs_path = self.kernel_project.get_rootfs_dir(self)
         if self._uses_disk_image:
+            assert self.disk_image_class is not None
             self.disk_image = self.disk_image_class.get_instance(self).disk_image_path
 
+    def _default_kernel_config_filters(self) -> "dict[str, Any]":
+        config_filters: dict[str, Any] = {}
+        if self.kernel_abi:
+            if self.crosscompile_target.is_hybrid_or_purecap_cheri():
+                config_filters["kernel_abi"] = self.kernel_abi
+            else:
+                self.warning("Can not select kernel ABI to run for non-CHERI target, ignoring --kernel-abi")
+        return config_filters
+
     def _valid_kernel_configs(self):
+        assert self.kernel_project is not None
         return self.kernel_project.get_kernel_configs(platform=ConfigPlatform.QEMU)
 
     def _list_kernel_configs(self):
+        assert self.kernel_project is not None
         self.info("Available kernels for qemu:")
         for conf in self._valid_kernel_configs():
             path = self.kernel_project.get_kernel_install_path(conf)
@@ -850,6 +858,7 @@ class _RunMultiArchFreeBSDImage(AbstractLaunchFreeBSD):
         return []
 
     def run_tests(self):
+        assert self.kernel_project is not None
         rootfs_kernel_bootdir = self.kernel_project.get_kern_module_path(self.kernel_config)
         extra_args = self._extra_test_args
         if self.kyua_test_files and "--kyua-tests-files" not in self.config.test_extra_args:
@@ -975,11 +984,14 @@ class LaunchCheriBsdMfsRoot(LaunchMinimalCheriBSD):
     def default_ssh_port(cls, xtarget: CrossCompileTarget) -> int:
         return get_default_ssh_forwarding_port(40 + cls.get_cross_target_index(xtarget))
 
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+    def _default_kernel_config_filters(self) -> "dict[str, Any]":
+        config_filters = super()._default_kernel_config_filters()
         if self.config.use_minimal_benchmark_kernel:
-            kernel_config = self.kernel_project.default_kernel_config(ConfigPlatform.QEMU, benchmark=True)
-            self.current_kernel = self.kernel_project.get_kernel_install_path(kernel_config)
+            config_filters["benchmark"] = True
+        return config_filters
+
+    def setup(self) -> None:
+        super().setup()
         self.rootfs_path = BuildCHERIBSD.get_rootfs_dir(self)
 
 

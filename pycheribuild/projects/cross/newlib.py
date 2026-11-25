@@ -62,6 +62,7 @@ class BuildNewlib(CrossCompileAutotoolsProject):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         assert self._install_prefix == Path("/", self.target_info.target_triple)
+        assert self.destdir is not None
         assert self.destdir.name != self.target_info.target_triple
         self._install_prefix = Path("/")  # newlib install already appends the triple
         self.configure_command = self.source_dir / "configure"

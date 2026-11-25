@@ -331,7 +331,6 @@ class BuildCheriseL4Excercises(CrossCompileProject):
         self,
         machine: str = "virt",
         memory_size: str = "2G",
-        add_network_device: bool = False,
     ) -> QemuOptions:
         options = QemuOptions(self.crosscompile_target)
         bios_args = LaunchQEMUBase.riscv_bios_arguments(self.crosscompile_target, self)
@@ -345,19 +344,16 @@ class BuildCheriseL4Excercises(CrossCompileProject):
             *bios_args,
         ]
         options.memory_size = memory_size
-        options.add_network_device = add_network_device
         return options
 
     def _make_morello_qemu_options(
         self,
         machine: str = "virt,virtualization=on",
         memory_size: str = "2G",
-        add_network_device: bool = False,
     ) -> QemuOptions:
         options = QemuOptions(self.crosscompile_target)
         options.machine_flags = ["-M", machine, "-cpu", "morello", "-smp", "1"]
         options.memory_size = memory_size
-        options.add_network_device = add_network_device
         return options
 
     def _clone_qemu_options(self, base: QemuOptions) -> QemuOptions:

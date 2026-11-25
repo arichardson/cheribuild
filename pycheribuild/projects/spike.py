@@ -28,6 +28,7 @@
 # SUCH DAMAGE.
 #
 import sys
+import typing
 
 from .autotools_project import AutotoolsProject
 from .cross.bbl import BuildBBLNoPayload
@@ -71,9 +72,10 @@ class RunCheriSpikeBase(SimpleProject):
     do_not_add_to_targets = True
     _bbl_xtarget = CompilationTargets.FREESTANDING_RISCV64_XCHERI_PURECAP
     _bbl_class = BuildBBLNoPayload
-    _source_class = None
+    _source_class: "typing.ClassVar[typing.Optional[type[BuildCheriBsdMfsKernel]]]" = None
 
     def process(self):
+        assert self._source_class is not None
         kernel_project = self._source_class.get_instance(self)
         kernel_config = kernel_project.default_kernel_config(ConfigPlatform.QEMU)
         kernel = kernel_project.get_kernel_install_path(kernel_config)

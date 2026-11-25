@@ -433,6 +433,7 @@ class BuildSpec2006New(_BuildLLVMTestSuiteSubdir):
             self.run_cmd("chmod", "-R", "u+rwX", self.extracted_spec_sources, cwd=self.build_dir)
 
     def configure(self, **kwargs):
+        assert self.spec_iso_path is not None
         if not self.spec_iso_path.is_dir():
             # Need to extract the ISO it before configuring
             self.makedirs(self.extracted_spec_sources)
