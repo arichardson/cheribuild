@@ -393,11 +393,6 @@ class DeprecatedTargetAlias(SimpleTargetAlias):
 class TargetManager:
     def __init__(self) -> None:
         self._all_targets: dict[str, Target] = {}
-        self._targets_for_command_line_options_only: dict[str, MultiArchTargetAlias] = {}
-
-    def add_target_for_config_options_only(self, target: MultiArchTargetAlias) -> None:
-        # TODO remove this ugly hack
-        self._targets_for_command_line_options_only[target.name] = target
 
     def add_target(self, target: Target) -> None:
         assert target.name not in self._all_targets, "Duplicate target " + target.name
@@ -413,8 +408,6 @@ class TargetManager:
 
     def register_config_options_for_target_prefix(self, prefix: str) -> None:
         tgt = self._all_targets.get(prefix)
-        if tgt is None:
-            tgt = self._targets_for_command_line_options_only.get(prefix)
         if tgt is not None:
             if isinstance(tgt, MultiArchTargetAlias):
                 for derived in tgt.derived_targets:
@@ -456,11 +449,18 @@ class TargetManager:
                 )
         return None
 
+    @staticmethod
+    def _is_alias_without_default_arch(target: Target) -> bool:
+        # Multi-arch target aliases without a default architecture (e.g. cheribsd) cannot be built directly.
+        return isinstance(target, MultiArchTargetAlias) and target.project_class.default_architecture() is None
+
     def enabled_target_items(self, config: Optional[CheriConfig]):
-        items = self._all_targets.items()
-        if config is not None:
-            items = filter(lambda item: not self.target_disabled_reason(item[1], config), items)
-        return items
+        for name, value in self._all_targets.items():
+            if self._is_alias_without_default_arch(value):
+                continue
+            if config is not None and self.target_disabled_reason(value, config):
+                continue
+            yield name, value
 
     def target_names(self, config: Optional[CheriConfig]):
         for name, value in self.enabled_target_items(config):
@@ -482,10 +482,7 @@ class TargetManager:
 
     def get_target_raw(self, name: str) -> Target:
         # return the actual target without resolving MultiArchTargetAlias
-        result = self._all_targets.get(name)
-        if result is None:
-            result = self._targets_for_command_line_options_only[name]
-        return result
+        return self._all_targets[name]
 
     def get_target(
         self,
@@ -583,12 +580,12 @@ class TargetManager:
         return sort
 
     def get_chosen_target(self, config, target_name) -> Target:
-        if target_name not in self._all_targets:
+        target = self._all_targets.get(target_name)
+        if target is None or self._is_alias_without_default_arch(target):
             # See if it was a target alias without a default
-            if target_name in self._targets_for_command_line_options_only:
-                alias = self._targets_for_command_line_options_only[target_name]
+            if isinstance(target, MultiArchTargetAlias):
                 errmsg = coloured(AnsiColour.red, "Target", target_name, "is ambiguous.")
-                suggestions = sorted([tgt.name for tgt in alias.derived_targets])
+                suggestions = sorted([tgt.name for tgt in target.derived_targets])
             else:
                 import difflib
 

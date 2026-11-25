@@ -1716,14 +1716,8 @@ class ProjectSubclassDefinitionHook(ABCMeta):
             f"{[x for x in set(supported_archs) if supported_archs.count(x) > 1]}"
         )
         if cls._always_add_suffixed_targets or len(supported_archs) > 1:
-            # Add a the target for the default architecture
             base_target = MultiArchTargetAlias(target_name, cls)
-            # Add aliases for targets that support multiple architectures and have a clear default value.
-            # E.g. llvm -> llvm-native, but not cheribsd since it's not clear which variant should be built there.
-            if cls.default_architecture() is not None:
-                target_manager.add_target(base_target)
-            else:
-                target_manager.add_target_for_config_options_only(base_target)
+            target_manager.add_target(base_target)
 
             assert cls._xtarget is None, "Should not be set!"
             cls._should_not_be_instantiated = False
