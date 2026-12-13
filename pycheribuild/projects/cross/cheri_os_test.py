@@ -45,7 +45,7 @@ class BuildCheriOSTestBmake(CrossCompileMakefileProject):
     repository = GitRepository("https://github.com/CTSRD-CHERI/cheri-os-test.git", default_branch="preview")
     default_install_dir = DefaultInstallDir.ROOTFS_LOCALBASE
 
-    def dependencies(self, config) -> "tuple[str, ...]":
+    def get_dependencies(self, config) -> "tuple[str, ...]":
         if self.crosscompile_target.target_info_cls.is_freebsd():
             return ()  # No need for extra libraries
         return "libxo", "libbsd"
@@ -119,7 +119,7 @@ class BuildCheriOSTest(CrossCompileCMakeProject):
     default_install_dir = DefaultInstallDir.ROOTFS_OPTBASE
     path_in_rootfs = "/opt/cheri-os-test"
 
-    def dependencies(self, config) -> "tuple[str, ...]":
+    def get_dependencies(self, config) -> "tuple[str, ...]":
         if self.crosscompile_target.target_info_cls.is_freebsd():
             return ()  # No need for extra libraries
         return "libxo", "libbsd"

@@ -437,9 +437,6 @@ class Project(SimpleProject):
     )
     configure_command: Optional[Path] = None
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
-        return tuple()
-
     @classmethod
     def project_build_dir_help(cls, xtarget: Optional[CrossCompileTarget]) -> str:
         if xtarget is None:

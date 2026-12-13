@@ -439,7 +439,7 @@ class BuildMorelloFirmware(SimpleProject):
     dependencies_must_be_built = True
     skip_toolchain_dependencies = True  # Don't rebuild morello-llvm unless it's also a depenency of another target
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         if config.build_morello_firmware_from_source:
             return ("morello-scp-firmware", "morello-trusted-firmware", "morello-flash-images", "morello-uefi")
         return tuple()

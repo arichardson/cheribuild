@@ -77,9 +77,7 @@ class KDECMakeProject(CrossCompileCMakeProject):
     default_build_tests = False
     show_optional_tests_in_help = False
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
-        result = super().dependencies(config)
-        return (*result, "qtbase", "qttools-native", "extra-cmake-modules")
+    dependencies = ("qtbase", "qttools-native", "extra-cmake-modules")
 
     @property
     def ctest_script_extra_args(self):
@@ -242,9 +240,9 @@ class BuildKWayland(KDECMakeProject):
     repository = KF5GitRepository("https://invent.kde.org/frameworks/kwayland.git")
     _uses_wayland_scanner = True
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         result = (
-            *super().dependencies(config),
+            *super().get_dependencies(config),
             "libglvnd",
             "wayland-protocols",
             "qtwayland",
@@ -412,26 +410,26 @@ exec "/{self.target_info.localbase / "bin/kde-shell-x11"}"
 class BuildKConfig(KDECMakeProject):
     repository = KF5GitRepository("https://invent.kde.org/frameworks/kconfig.git")
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
-        return (*super().dependencies(config), "qtdeclarative")
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+        return (*super().get_dependencies(config), "qtdeclarative")
 
 
 class BuildKDBusAddons(KDECMakeProject):
     repository = KF5GitRepository("https://invent.kde.org/frameworks/kdbusaddons.git")
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         if self.target_info.is_macos():
-            return super().dependencies(config)
-        return (*super().dependencies(config), "qtx11extras")
+            return super().get_dependencies(config)
+        return (*super().get_dependencies(config), "qtx11extras")
 
 
 class BuildKGuiAddons(KDECMakeProject):
     repository = KF5GitRepository("https://invent.kde.org/frameworks/kguiaddons.git")
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         if self.target_info.is_macos():
-            return super().dependencies(config)
-        return (*super().dependencies(config), "qtx11extras")
+            return super().get_dependencies(config)
+        return (*super().get_dependencies(config), "qtx11extras")
 
     def setup(self):
         super().setup()
@@ -447,18 +445,18 @@ class BuildKItemViews(KDECMakeProject):
 class BuildKItemModels(KDECMakeProject):
     repository = KF5GitRepository("https://invent.kde.org/frameworks/kitemmodels.git")
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
-        return (*super().dependencies(config), "qtdeclarative")
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+        return (*super().get_dependencies(config), "qtdeclarative")
 
 
 class BuildKI18N(KDECMakeProject):
     repository = KF5GitRepository("https://invent.kde.org/frameworks/ki18n.git")
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         # GLibc provides the libintl APIs, but for FreeBSD we use the basic libintl-lite library.
         if not self.target_info.is_linux():
-            return (*super().dependencies(config), "libintl-lite")
-        return super().dependencies(config)
+            return (*super().get_dependencies(config), "libintl-lite")
+        return super().get_dependencies(config)
 
     def setup(self):
         super().setup()
@@ -475,10 +473,10 @@ class BuildKWidgetsAddons(KDECMakeProject):
 class BuildKWindowSystem(KDECMakeProject):
     repository = KF5GitRepository("https://invent.kde.org/frameworks/kwindowsystem.git")
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         if self.target_info.is_macos():
-            return super().dependencies(config)
-        return (*super().dependencies(config), "qtx11extras", "libxfixes", "libxrender")
+            return super().get_dependencies(config)
+        return (*super().get_dependencies(config), "qtx11extras", "libxfixes", "libxrender")
 
 
 class BuildLibQREncode(KDECMakeProject):
@@ -554,7 +552,7 @@ class BuildKNotifications(KDECMakeProject):
     # frameworks/knotifications: third-party/libdbusmenu-qt
     repository = KF5GitRepository("https://invent.kde.org/frameworks/knotifications.git")
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         result = (
             "qtdeclarative",
             "kwindowsystem",
@@ -703,7 +701,7 @@ class BuildKIconThemes(KDECMakeProject):
 class BuildKGlobalAccel(KDECMakeProject):
     repository = KF5GitRepository("https://invent.kde.org/frameworks/kglobalaccel.git")
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         result = ("kconfig", "kconfig-native", "kcrash", "kdbusaddons", "kwindowsystem")
         if not self.target_info.is_macos():
             result += ("qtx11extras", "libxcb")
@@ -990,8 +988,8 @@ class BuildKIdleTime(KDECMakeProject):
     repository = KF5GitRepository("https://invent.kde.org/frameworks/kidletime.git")
     _uses_wayland_scanner = True
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
-        result = super().dependencies(config)
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+        result = super().get_dependencies(config)
         if not self.crosscompile_target.is_native():
             result += ("libxext", "libxcb", "qtx11extras")
         return result
@@ -1053,9 +1051,9 @@ class BuildKWin(KDECMakeProject):
         help="Add a dependency on Mesa to build the wayland DRM backend",
     )
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         result = (
-            *super().dependencies(config),
+            *super().get_dependencies(config),
             "kdecoration",
             "qtx11extras",
             "breeze",
@@ -1429,9 +1427,8 @@ class BuildKonsole(KDECMakeProject):
 #     target = "libkexiv2"
 #     repository = GitRepository("https://invent.kde.org/graphics/libkexiv2.git")
 #
-#     @classmethod
-#     def dependencies(cls, config) -> "tuple[str, ...]":
-#         return super().dependencies(config) + ["exiv2"]
+#     def get_dependencies(self, config) -> "tuple[str, ...]":
+#         return (*super().get_dependencies(config), "exiv2")
 
 
 class BuildOkular(KDECMakeProject):

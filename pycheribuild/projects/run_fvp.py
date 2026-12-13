@@ -516,7 +516,7 @@ class LaunchFVPBase(SimpleProject):
     _source_class: typing.ClassVar[type[BuildDiskImageBase]]
     required_fvp_version = (0, 11, 19)
 
-    def dependencies(self, _: CheriConfig) -> "tuple[str, ...]":
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         return "install-morello-fvp", self._source_class.target, "morello-firmware"
 
     def __init__(self, *args, **kwargs):

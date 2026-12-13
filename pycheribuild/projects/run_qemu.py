@@ -368,11 +368,12 @@ class LaunchQEMUBase(SimpleProject):
 
         return ChosenQEMU(qemu_class, qemu_binary, can_provide_src_via_smb)
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+        result = super().get_dependencies(config)
         chosen_qemu = self.chosen_qemu
-        if chosen_qemu.cls:
-            return (chosen_qemu.cls.target,)
-        return tuple()
+        if chosen_qemu.cls and chosen_qemu.cls.target not in result:
+            return (*result, chosen_qemu.cls.target)
+        return result
 
     def setup(self):
         super().setup()
@@ -841,9 +842,9 @@ class _RunMultiArchFreeBSDImage(AbstractLaunchFreeBSD):
     _disk_image_class: "Optional[type[BuildDiskImageBase]]" = None
     kyua_test_files = ("/usr/tests/Kyuafile",)
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         xtarget = self.crosscompile_target
-        result = super().dependencies(config)
+        result = super().get_dependencies(config)
         if self._freebsd_class is not None:
             result += (self._freebsd_class.get_target_name(xtarget),)
         if self._disk_image_class is not None:
@@ -892,8 +893,8 @@ class LaunchCheriBSD(_RunMultiArchFreeBSDImage):
             add_to_port += 1
         return get_default_ssh_forwarding_port(add_to_port)
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
-        result = super().dependencies(config)
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+        result = super().get_dependencies(config)
         # RISCV needs OpenSBI/BBL to run:
         # Note: QEMU 4.2+ embeds opensbi, for CHERI, we have to use BBL (for now):
         xtarget = self.crosscompile_target

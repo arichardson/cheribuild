@@ -56,7 +56,7 @@ class BuildLLVMTestSuiteBase(BenchmarkMixin, CrossCompileCMakeProject):
         CompilationTargets.ALL_SUPPORTED_CHERIBSD_AND_HOST_TARGETS + CompilationTargets.ALL_PICOLIBC_TARGETS
     )
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         return (self.get_llvm_project(config).get_target_name(CompilationTargets.NATIVE_NON_PURECAP),)
 
     def get_llvm_project(self, config: CheriConfig) -> "type[BuildLLVMInterface]":

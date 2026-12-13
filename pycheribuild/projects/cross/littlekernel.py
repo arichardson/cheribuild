@@ -62,7 +62,7 @@ class BuildLittleKernel(CrossCompileMakefileProject):
     def needs_compiler_rt(self) -> bool:
         return self.crosscompile_target.cpu_architecture.is_32bit()
 
-    def dependencies(self, config) -> "tuple[str, ...]":
+    def get_dependencies(self, config) -> "tuple[str, ...]":
         return ("compiler-rt-builtins",) if self.needs_compiler_rt() else tuple()
 
     @property

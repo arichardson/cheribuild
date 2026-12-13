@@ -348,8 +348,8 @@ class LaunchUpstreamLinux(LaunchLinuxBase):
     target = "run-minimal-upstream"
     _supported_architectures = CompilationTargets.ALL_UPSTREAM_LINUX_TARGETS
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
-        return *super().dependencies(config), "upstream-linux-kernel", "upstream-busybox"
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+        return *super().get_dependencies(config), "upstream-linux-kernel", "upstream-busybox"
 
 
 class LaunchCheriAllianceLinux(LaunchLinuxBase):
@@ -357,8 +357,8 @@ class LaunchCheriAllianceLinux(LaunchLinuxBase):
     _supported_architectures = CompilationTargets.ALL_CHERI_LINUX_TARGETS
     include_os_in_target_suffix = False  # Avoid adding -linux- as we are running cheri-linux
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
-        result = super().dependencies(config)
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+        result = super().get_dependencies(config)
         if self.crosscompile_target.is_hybrid_or_purecap_cheri([CPUArchitecture.RISCV64]):
             result += ("cheri-alliance-opensbi-baremetal-riscv64zcheri093-purecap",)
         elif self.crosscompile_target.is_riscv64():
@@ -370,8 +370,8 @@ class LaunchMorelloLinux(LaunchLinuxBase):
     target = "run-minimal-morello"
     _supported_architectures = CompilationTargets.ALL_MORELLO_LINUX_TARGETS
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
-        return *super().dependencies(config), "morello-linux-kernel", "morello-busybox"
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+        return *super().get_dependencies(config), "morello-linux-kernel", "morello-busybox"
 
 
 def get_default_ssh_forwarding_port(addend: int):
@@ -442,8 +442,8 @@ class LaunchCheriAllianceLinuxDebian(LaunchQEMUBase):
         self.current_kernel = Path(kernel)
         self.disk_image = self.download_debian_disk_image()
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
-        result = super().dependencies(config)
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+        result = super().get_dependencies(config)
         if self.crosscompile_target.is_hybrid_or_purecap_cheri([CPUArchitecture.RISCV64]):
             result += ("cheri-alliance-opensbi-baremetal-riscv64zcheri093-purecap",)
         return *result, "linux-kernel"

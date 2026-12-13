@@ -332,7 +332,7 @@ class LaunchCheriMicrokitQEMU(LaunchQEMUBase):
     _add_virtio_rng = False
     board = "qemu_virt_riscv64"
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         result = tuple()
         result += ("cheri-microkit",)
         if self.crosscompile_target.is_hybrid_or_purecap_cheri([CPUArchitecture.RISCV64]):

@@ -43,7 +43,7 @@ class BuildCheriBSDSdk(TargetAliasWithDependencies):
     is_sdk_target = True
     _supported_architectures = BuildCHERIBSD.supported_architectures()
 
-    def dependencies(self, _: CheriConfig) -> "tuple[str, ...]":
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         if self.crosscompile_target.is_hybrid_or_purecap_cheri([CPUArchitecture.AARCH64]):
             deps = ("freestanding-morello-sdk",)
         else:

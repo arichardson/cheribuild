@@ -287,7 +287,9 @@ class SimpleProject(FileSystemUtils, ABC):
         assert self.crosscompile_target is not None
         return [t.name for t in self.cached_full_dependencies()]
 
-    # noinspection PyCallingNonCallable
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+        return self.dependencies
+
     def _direct_dependencies(
         self,
         config: CheriConfig,
@@ -301,11 +303,9 @@ class SimpleProject(FileSystemUtils, ABC):
         expected_build_arch = self.crosscompile_target
         if expected_build_arch is None:
             raise ValueError("Cannot call _direct_dependencies() on a target alias")
-        deps_attr: Union[tuple[str, ...], Callable[[CheriConfig], tuple[str, ...]]] = self.dependencies
-        if not isinstance(deps_attr, tuple):
-            deps_attr = deps_attr(config)
-        assert isinstance(deps_attr, tuple), "Expected a tuple and not " + str(type(deps_attr))
-        dependencies: list[str] = list(deps_attr)  # mutable copy to append transitive dependencies
+        deps = self.get_dependencies(config)
+        assert isinstance(deps, tuple), "Expected a tuple and not " + str(type(deps))
+        dependencies: list[str] = list(deps)  # mutable copy to append transitive dependencies
         if self.needs_native_build_for_crosscompile and not expected_build_arch.is_native():
             native_dep = self.get_target_name(BasicCompilationTargets.NATIVE)
             if native_dep not in dependencies:
@@ -1492,7 +1492,11 @@ class SimpleProject(FileSystemUtils, ABC):
                 + " to include target and/or default_directory_basename"
             )
 
-        if clsdict.get("dependencies_must_be_built") and not cls.dependencies:
+        if (
+            clsdict.get("dependencies_must_be_built")
+            and not cls.dependencies
+            and cls.get_dependencies is SimpleProject.get_dependencies
+        ):
             sys.exit("PseudoTarget with no dependencies should not exist!! Target name = " + target_name)
 
         supported_archs = cls.supported_architectures()
@@ -1547,10 +1551,7 @@ class TargetAlias(SimpleProject):
     dependencies_must_be_built: bool = False
 
     def process(self) -> None:
-        dependencies: Union[tuple[str, ...], Callable[[CheriConfig], tuple[str, ...]]] = self.dependencies
-        if not isinstance(dependencies, tuple):
-            dependencies = dependencies(self.config)
-        assert any(True for _ in dependencies), "Expected non-empty dependencies for " + self.target
+        assert self.get_dependencies(self.config), "Expected non-empty dependencies for " + self.target
 
 
 # A target that does nothing (used for e.g. the "all" target)

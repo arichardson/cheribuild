@@ -134,7 +134,7 @@ class RunTestRIGBase(SimpleProject, ABC):
     vengine_class: "typing.ClassVar[type[BuildQuickCheckVengine]]" = BuildQuickCheckVengine
     verification_archstring: "typing.ClassVar[str]"
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         return (self.vengine_class.target, "testrig-traces-repository")
 
     existing_test_impl_port = OptionalIntConfigOption(
@@ -339,8 +339,8 @@ class _TestRigQEMURV64Base(RunTestRIGBase, ABC):
         ),
     )
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
-        return (*super().dependencies(config), self.sail_class.target, self.qemu_class.target)
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+        return (*super().get_dependencies(config), self.sail_class.target, self.qemu_class.target)
 
     def get_reference_implementation_command(self, port: int) -> "list[str]":
         result = [

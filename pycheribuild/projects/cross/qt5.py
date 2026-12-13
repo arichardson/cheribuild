@@ -177,8 +177,8 @@ class BuildQtWithConfigureScript(CrossCompileProject):
         else:
             return self.build_dir / "qt-host-tools"
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
-        deps = list(super().dependencies(config))
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+        deps = list(super().get_dependencies(config))
         rootfs_target = self.crosscompile_target.get_rootfs_target()
         deps.append(BuildSharedMimeInfo.get_target_name(rootfs_target))
         deps.append("sqlite")  # TODO: minimal should probably not include QtSql
@@ -452,8 +452,8 @@ class BuildQtBaseDev(CrossCompileCMakeProject):
         help="Don't build QtWidgets or QtSql, etc",
     )
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
-        deps = list(super().dependencies(config))
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+        deps = list(super().get_dependencies(config))
         rootfs_target = self.crosscompile_target.get_rootfs_target()
         deps.append(BuildSharedMimeInfo.get_target_name(rootfs_target))
         if self.gui:

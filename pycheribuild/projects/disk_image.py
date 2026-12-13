@@ -200,7 +200,7 @@ class BuildDiskImageBase(SimpleProject):
     # Make use of the mtree file created by make installworld to create a disk image without root privilege
     manifest_file: Path  # Initialized after __init__
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         return (self._source_class.get_target_name(self.crosscompile_target),)
 
     def check_system_dependencies(self) -> None:
@@ -1430,8 +1430,8 @@ class BuildCheriBSDDiskImage(BuildDiskImageBase):
     disk_image_prefix = "cheribsd"
     default_hostname_prefix = "cheribsd"
 
-    def dependencies(self, config) -> "tuple[str, ...]":
-        result = super().dependencies(config)
+    def get_dependencies(self, config) -> "tuple[str, ...]":
+        result = super().get_dependencies(config)
         # GDB is not strictly a dependency, but having it in the disk image makes life a lot easier
         xtarget = self.crosscompile_target
         gdb_xtarget = get_gdb_xtarget(xtarget, config)

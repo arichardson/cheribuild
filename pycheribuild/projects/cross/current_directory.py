@@ -74,7 +74,7 @@ class BuildCurrent_Directory(CurrentDirectoryMixin, CrossCompileSimpleProject): 
     dependencies_must_be_built = True
     direct_dependencies_only = True
 
-    def dependencies(self, _) -> "tuple[str, ...]":
+    def get_dependencies(self, config) -> "tuple[str, ...]":
         classes = [
             BuildCurrent_Directory_Autotools,
             BuildCurrent_Directory_CMake,
@@ -88,5 +88,5 @@ class BuildCurrent_Directory(CurrentDirectoryMixin, CrossCompileSimpleProject): 
         return tuple()
 
     def process(self):
-        if not self.dependencies(self.config):
+        if not self.get_dependencies(self.config):
             self.fatal("Could not infer build system in use")

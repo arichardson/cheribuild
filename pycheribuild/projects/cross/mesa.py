@@ -89,8 +89,8 @@ class BuildMesa(CrossCompileMesonProject):
     include_x11 = True
     include_wayland = True
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
-        result = (*super().dependencies(config), "libdrm", "libglvnd")
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+        result = (*super().get_dependencies(config), "libdrm", "libglvnd")
         if self.include_wayland:
             result += ("wayland", "wayland-protocols")
         if self.include_x11:

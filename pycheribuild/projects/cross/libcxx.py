@@ -375,11 +375,11 @@ class _BuildLlvmRuntimes(CrossCompileCMakeProject):
     def get_enabled_runtimes(self) -> "list[str]":
         return list(self._enabled_runtimes)
 
-    def dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
+    def get_dependencies(self, config: CheriConfig) -> "tuple[str, ...]":
         if not self.crosscompile_target.is_native():
-            return super().dependencies(config)
+            return super().get_dependencies(config)
         return (
-            *super().dependencies(config),
+            *super().get_dependencies(config),
             self.llvm_project.get_target_name(CompilationTargets.NATIVE_NON_PURECAP),
         )
 
