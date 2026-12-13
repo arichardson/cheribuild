@@ -43,7 +43,7 @@ from collections.abc import Sequence
 from enum import Enum
 from pathlib import Path
 from types import MappingProxyType
-from typing import Callable, Optional, TypeVar, Union
+from typing import Callable, ClassVar, Optional, TypeVar, Union, final
 
 from ..config.chericonfig import CheriConfig, ComputedDefaultValue, MipsFloatAbi, RiscvFloatAbi
 from ..config.config_loader_base import ConfigLoaderBase, ConfigOptionHandle, DefaultValueOnlyConfigOption
@@ -162,10 +162,7 @@ class PerProjectConfigOption(typing.Generic[T]):
         show_help = reg_kwargs.get("show_help", False)
         if callable(show_help):
             reg_kwargs["show_help"] = show_help(owner)
-        return typing.cast(
-            ConfigOptionHandle[T],
-            owner.add_config_option(self._name, default=self._default, help=self._help, kind=self._kind, **reg_kwargs),
-        )
+        return owner._add_config_option(self._name, default=self._default, help=self._help, kind=self._kind, **reg_kwargs)
 
     def __set_name__(self, owner: "type[SimpleProjectBase]", name: str):
         # we know that _local_config_options is still a dict and not a MappingProxy when called here.
@@ -1006,7 +1003,7 @@ class SimpleProjectBase(AbstractProject, ABC):
         return cls._get_config_option_handle(option).full_option_name
 
     @classmethod
-    def add_config_option(
+    def _add_config_option(
         cls,
         name: str,
         *,
@@ -1019,7 +1016,7 @@ class SimpleProjectBase(AbstractProject, ABC):
         _allow_unknown_targets=False,
         use_default_fallback_config_names=True,
         **kwargs,
-    ) -> T:
+    ) -> ConfigOptionHandle[T]:
         fullname = cls.target + "/" + name
         # We abuse shortname to implement altname
         if altname is not None:
@@ -1030,7 +1027,7 @@ class SimpleProjectBase(AbstractProject, ABC):
         if not cls._config_loader.is_needed_for_completion(fullname, shortname, kind):
             # We are autocompleting and there is a prefix that won't match this option, so we just return the
             # default value since it won't be displayed anyway. This should noticeably speed up tab-completion.
-            return default  # type: ignore
+            return typing.cast(ConfigOptionHandle[T], default)
         # Hide stuff like --foo/install-directory from --help
         help_hidden = not show_help
 
@@ -1095,74 +1092,21 @@ class SimpleProjectBase(AbstractProject, ABC):
         if extra_fallback_config_names:
             fallback_config_names.extend(extra_fallback_config_names)
         legacy_alias_target_names = [tgt + "/" + name for tgt in cls.__dict__.get("_config_file_aliases", tuple())]
-        # pyrefly: ignore [bad-return]
-        return cls._config_loader.add_option(
-            fullname,
-            shortname,
-            type=kind,
-            default=default,
-            _owning_class=cls,
-            group=cls._commandline_option_group,
-            help_hidden=help_hidden,
-            _fallback_names=fallback_config_names,
-            _legacy_alias_names=legacy_alias_target_names,
-            **kwargs,
-        )
-
-    @classmethod
-    def add_optional_config_option(
-        cls,
-        name: str,
-        *,
-        kind: "Union[type[T], Callable[[str], T]]" = str,
-        default: "Union[ComputedDefaultValue[T], Callable[[CheriConfig, SimpleProject], Optional[T]], T, None]" = None,
-        **kwargs,
-    ) -> Optional[T]:
-        return cls.add_config_option(name, kind=kind, default=default, **kwargs)
-
-    @classmethod
-    def add_bool_option(
-        cls,
-        name: str,
-        *,
-        altname=None,
-        only_add_for_targets: "Optional[tuple[CrossCompileTarget, ...]]" = None,
-        default: "Union[bool, ComputedDefaultValue[bool]]" = False,
-        **kwargs,
-    ) -> bool:
-        return cls.add_config_option(
-            name, kind=bool, default=default, altname=altname, only_add_for_targets=only_add_for_targets, **kwargs
-        )
-
-    @classmethod
-    def add_list_option(
-        cls,
-        name: str,
-        *,
-        element_type: "Union[type[T], Callable[[str], T]]" = str,
-        default: "Union[Optional[list[T]], ComputedDefaultValue[Optional[list[T]]]]" = None,
-        **kwargs,
-    ) -> "list[T]":
         return typing.cast(
-            list[T],
-            cls.add_config_option(
-                name, kind=element_type, is_list=True, default=[] if default is None else default, **kwargs
+            ConfigOptionHandle[T],
+            cls._config_loader.add_option(
+                fullname,
+                shortname,
+                type=kind,
+                default=default,
+                _owning_class=cls,
+                group=cls._commandline_option_group,
+                help_hidden=help_hidden,
+                _fallback_names=fallback_config_names,
+                _legacy_alias_names=legacy_alias_target_names,
+                **kwargs,
             ),
         )
-
-    @classmethod
-    def add_optional_path_option(cls, name: str, **kwargs) -> Optional[Path]:
-        return cls.add_optional_config_option(name, kind=Path, **kwargs)
-
-    @classmethod
-    def add_path_option(
-        cls,
-        name: str,
-        *,
-        default: "Union[ComputedDefaultValue[Path], Callable[[CheriConfig, SimpleProject], Path], Path]",
-        **kwargs,
-    ) -> Path:
-        return cls.add_config_option(name, kind=Path, default=default, **kwargs)
 
     with_clean = BoolConfigOption(
         "clean",
@@ -1170,8 +1114,13 @@ class SimpleProjectBase(AbstractProject, ABC):
         help="Override --clean/--no-clean for this target only",
     )
 
+    _config_options_set: "ClassVar[set[type[SimpleProjectBase]]]" = set()
+
     @classmethod
-    def setup_config_options(cls, **kwargs) -> None:
+    @final
+    def setup_config_options(cls) -> None:
+        # assert cls not in cls._config_options_set, "Setup called twice?"
+        cls._config_options_set.add(cls)
         for k, v in cls._local_config_options.items():
             # If the option has been overwritten to be a constant in a subclass we should not register it - check the
             # type of the ClassVar to determine if this is actually needed.
@@ -1957,18 +1906,11 @@ class SimpleProject(SimpleProjectBase, metaclass=ProjectSubclassDefinitionHook):
     # only the subclasses generated in the ProjectSubclassDefinitionHook can have __init__ called
     # To check that we don't create an crosscompile targets without a fixed target
     _should_not_be_instantiated: bool = True
-    __config_options_set: "dict[type[SimpleProject], bool]" = dict()
-
-    @classmethod
-    def setup_config_options(cls, **kwargs) -> None:
-        # assert cls not in cls.__config_options_set, "Setup called twice?"
-        cls.__config_options_set[cls] = True
-        super().setup_config_options(**kwargs)
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         assert not self._should_not_be_instantiated, "Should not have instantiated " + self.__class__.__name__
-        assert self.__class__ in self.__config_options_set, "Forgot to call super().setup_config_options()? " + str(
+        assert self.__class__ in self._config_options_set, "Forgot to call setup_config_options()? " + str(
             self.__class__
         )
 

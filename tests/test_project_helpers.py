@@ -250,6 +250,45 @@ def test_subclass_option_inheritance_from_concrete_parent(tmp_path):
     assert "child-concrete/parent-option" in config.loader.option_handles
 
 
+def test_subclass_reenables_conditional_option_and_disabled_default(tmp_path):
+    target_manager.reset()
+    config = setup_mock_chericonfig(tmp_path)
+
+    class DisabledParentProject(SimpleProject):
+        target = "disabled-parent"
+        _supported_architectures = (CompilationTargets.NATIVE,)
+        enable_feature: bool = False
+
+        feature_flag = BoolConfigOption(
+            "feature-flag",
+            default=True,
+            disabled_default=False,
+            extra_condition=lambda cls: cls.enable_feature,
+            help="Conditional bool option",
+        )
+
+        def process(self):
+            pass
+
+    class EnabledChildProject(DisabledParentProject):
+        target = "enabled-child"
+        _supported_architectures = (CompilationTargets.NATIVE,)
+        enable_feature = True
+
+    DisabledParentProject.setup_config_options()
+    EnabledChildProject.setup_config_options()
+
+    assert "disabled-parent/feature-flag" not in config.loader.option_handles
+    assert "enabled-child/feature-flag" in config.loader.option_handles
+    assert isinstance(inspect.getattr_static(DisabledParentProject, "feature_flag"), DefaultValueOnlyDescriptor)
+    assert isinstance(inspect.getattr_static(EnabledChildProject, "feature_flag"), ConfigOptionHandle)
+
+    parent_inst = DisabledParentProject(config, crosscompile_target=CompilationTargets.NATIVE)
+    child_inst = EnabledChildProject(config, crosscompile_target=CompilationTargets.NATIVE)
+    assert parent_inst.feature_flag is False
+    assert child_inst.feature_flag is True
+
+
 def test_busybox_collect_initramfs_paths(tmp_path: Path):
     # (relative_path, should_include_in_initramfs)
     files = (
