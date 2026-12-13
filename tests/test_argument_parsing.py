@@ -35,7 +35,7 @@ from pycheribuild.projects.project import Project
 from pycheribuild.projects.run_qemu import LaunchCheriBSD
 
 # Override the default config loader:
-from pycheribuild.projects.simple_project import SimpleProject
+from pycheribuild.projects.simple_project import PerProjectConfigOption, SimpleProject
 from pycheribuild.targets import MultiArchTargetAlias, Target, target_manager
 
 load_all_projects()
@@ -582,8 +582,10 @@ def test_kernconf():
     assert config.freebsd_kernconf == "LINT"
     attr = inspect.getattr_static(freebsd_riscv, "kernel_config")
     # previously we would replace the command line attribute with a string -> check this is no longer true
-    assert isinstance(attr, ConfigOptionHandle)
-    assert isinstance(attr._get_option(), JsonAndCommandLineConfigOption)
+    assert isinstance(attr, PerProjectConfigOption)
+    assert isinstance(
+        freebsd_riscv._get_config_option_handle("kernel_config")._get_option(), JsonAndCommandLineConfigOption
+    )
     assert freebsd_riscv.kernel_config == ["FOO"]
     assert cheribsd_riscv_hybrid.kernel_config == ["LINT"]
     assert freebsd_native.kernel_config == ["LINT"]
@@ -1325,8 +1327,9 @@ def test_mfs_root_kernel_config_options():
     )
     config_options = [
         attr
-        for attr in project.__class__.__dict__
-        if isinstance(inspect.getattr_static(project, attr), ConfigOptionHandle)
+        for attr, opt in project._local_config_options.items()
+        if isinstance(inspect.getattr_static(project, attr), PerProjectConfigOption)
+        and opt._get_handle(project.__class__) is not None
     ]
     config_options.sort()
     assert config_options == [

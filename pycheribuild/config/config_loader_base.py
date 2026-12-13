@@ -86,6 +86,7 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
         self.__command_line_only_options_cls: type[ConfigOptionBase] = command_line_only_options_cls
         self.unknown_config_option_is_error = False
         self.completion_excludes = []
+        self._commandline_option_groups: dict[str, Optional[argparse._ArgumentGroup]] = {}
         # Add argparse groups
         self.action_group = self.add_argument_group("Actions to be performed")
         self.dependencies_group = self.add_argument_group("Selecting which dependencies are built")
@@ -252,6 +253,13 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
 
     def is_needed_for_completion(self, name: str, shortname: "Optional[str]", option_type) -> bool:
         return True
+
+    def get_target_option_group(self, target_name: str) -> "Optional[argparse._ArgumentGroup]":
+        if target_name not in self._commandline_option_groups:
+            self._commandline_option_groups[target_name] = self.add_argument_group(
+                "Options for target '" + target_name + "'"
+            )
+        return self._commandline_option_groups[target_name]
 
     # noinspection PyUnresolvedReferences,PyProtectedMember
     @abstractmethod

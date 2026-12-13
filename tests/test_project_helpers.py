@@ -15,7 +15,6 @@ from pycheribuild.projects.cross.busybox import BuildBusyBox
 from pycheribuild.projects.repository import ExternallyManagedSourceRepository
 from pycheribuild.projects.simple_project import (
     BoolConfigOption,
-    DefaultValueOnlyDescriptor,
     IntConfigOption,
     PerProjectConfigOption,
     SimpleProject,
@@ -124,7 +123,8 @@ def test_mixin_and_overridden_config_options():
     TestConcreteProject.setup_config_options()
     TestOverrideMixinProject.setup_config_options()
 
-    assert isinstance(inspect.getattr_static(TestConcreteProject, "mixin_option"), ConfigOptionHandle)
+    assert isinstance(inspect.getattr_static(TestConcreteProject, "mixin_option"), PerProjectConfigOption)
+    assert isinstance(TestConcreteProject._get_config_option_handle("mixin_option"), ConfigOptionHandle)
     assert isinstance(inspect.getattr_static(TestConcreteProject, "base_option"), bool)
     assert inspect.getattr_static(TestConcreteProject, "base_option") is True
 
@@ -147,8 +147,8 @@ def test_mixin_and_overridden_config_options():
 
 def test_conditional_config_options():
     """
-    Verify that options defined with an extra_condition are correctly pruned
-    during metaclass options registration on targets where the condition is not met.
+    Verify that options defined with an extra_condition are correctly skipped
+    during options registration on targets where the condition is not met.
     """
     target_manager.reset()
     config: CheriConfig = setup_mock_chericonfig()
@@ -195,16 +195,20 @@ def test_conditional_config_options():
     assert native_cls.target + "/computed-option" in config.loader.option_handles
     assert cross_cls.target + "/computed-option" not in config.loader.option_handles
 
-    # Verify type of the field (should be ConfigOptionHandle for native, and DefaultValueOnlyDescriptor for cross)
+    # Verify type of the field (should remain PerProjectConfigOption, with a handle only for native)
     native_opt = inspect.getattr_static(native_cls, "cond_option")
     cross_opt = inspect.getattr_static(cross_cls, "cond_option")
-    assert isinstance(native_opt, ConfigOptionHandle)
-    assert isinstance(cross_opt, DefaultValueOnlyDescriptor)
+    assert isinstance(native_opt, PerProjectConfigOption)
+    assert isinstance(cross_opt, PerProjectConfigOption)
+    assert isinstance(native_opt._get_handle(native_cls), ConfigOptionHandle)
+    assert cross_opt._get_handle(cross_cls) is None
 
     native_computed_opt = inspect.getattr_static(native_cls, "computed_option")
     cross_computed_opt = inspect.getattr_static(cross_cls, "computed_option")
-    assert isinstance(native_computed_opt, ConfigOptionHandle)
-    assert isinstance(cross_computed_opt, DefaultValueOnlyDescriptor)
+    assert isinstance(native_computed_opt, PerProjectConfigOption)
+    assert isinstance(cross_computed_opt, PerProjectConfigOption)
+    assert isinstance(native_computed_opt._get_handle(native_cls), ConfigOptionHandle)
+    assert cross_computed_opt._get_handle(cross_cls) is None
 
     instance_cond = native_cls(config, crosscompile_target=CompilationTargets.NATIVE)
     assert isinstance(instance_cond.cond_option, int)
@@ -280,8 +284,10 @@ def test_subclass_reenables_conditional_option_and_disabled_default(tmp_path):
 
     assert "disabled-parent/feature-flag" not in config.loader.option_handles
     assert "enabled-child/feature-flag" in config.loader.option_handles
-    assert isinstance(inspect.getattr_static(DisabledParentProject, "feature_flag"), DefaultValueOnlyDescriptor)
-    assert isinstance(inspect.getattr_static(EnabledChildProject, "feature_flag"), ConfigOptionHandle)
+    opt = inspect.getattr_static(DisabledParentProject, "feature_flag")
+    assert isinstance(opt, PerProjectConfigOption)
+    assert opt._get_handle(DisabledParentProject) is None
+    assert isinstance(opt._get_handle(EnabledChildProject), ConfigOptionHandle)
 
     parent_inst = DisabledParentProject(config, crosscompile_target=CompilationTargets.NATIVE)
     child_inst = EnabledChildProject(config, crosscompile_target=CompilationTargets.NATIVE)

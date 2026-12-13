@@ -40,6 +40,7 @@ from ..simple_project import (
     BoolConfigOption,
     ListConfigOption,
     OptionalStringConfigOption,
+    PerProjectConfigOption,
     SimpleProject,
     SimpleProjectBase,
     StringConfigOption,
@@ -937,19 +938,25 @@ class BuildCheriOSLLVM(BuildLLVMMonoRepoBase):
 class BuildLLVMSplitRepoBase(BuildLLVMBase):
     do_not_add_to_targets = True
 
+    @classmethod
+    def _includes_project(cls, name: str) -> bool:
+        if isinstance(cls.included_projects, PerProjectConfigOption):
+            return name in cls.included_projects._default
+        return name in cls.included_projects
+
     clang_repository = StringConfigOption(
         "clang-repository",
         default=ComputedDefaultValue(
             function=lambda config, project: project.github_base_url + "clang.git",
             as_string=lambda cls: cls.github_base_url + "clang.git",
         ),
-        extra_condition=lambda cls: "clang" in cls.included_projects,
+        extra_condition=lambda cls: cls._includes_project("clang"),
         metavar="REPOSITORY",
         help="The git repository for tools/clang",
     )
     clang_revision = OptionalStringConfigOption(
         "clang-git-revision",
-        extra_condition=lambda cls: "clang" in cls.included_projects,
+        extra_condition=lambda cls: cls._includes_project("clang"),
         metavar="REVISION",
         help="The git revision for tools/clang",
     )
@@ -959,13 +966,13 @@ class BuildLLVMSplitRepoBase(BuildLLVMBase):
             function=lambda config, project: project.github_base_url + "lld.git",
             as_string=lambda cls: cls.github_base_url + "lld.git",
         ),
-        extra_condition=lambda cls: "lld" in cls.included_projects,
+        extra_condition=lambda cls: cls._includes_project("lld"),
         metavar="REPOSITORY",
         help="The git repository for tools/lld",
     )
     lld_revision = OptionalStringConfigOption(
         "lld-git-revision",
-        extra_condition=lambda cls: "lld" in cls.included_projects,
+        extra_condition=lambda cls: cls._includes_project("lld"),
         metavar="REVISION",
         help="The git revision for tools/lld",
     )
@@ -975,13 +982,13 @@ class BuildLLVMSplitRepoBase(BuildLLVMBase):
             function=lambda config, project: project.github_base_url + "lldb.git",
             as_string=lambda cls: cls.github_base_url + "lldb.git",
         ),
-        extra_condition=lambda cls: "lldb" in cls.included_projects,
+        extra_condition=lambda cls: cls._includes_project("lldb"),
         metavar="REPOSITORY",
         help="The git repository for tools/lldb",
     )
     lldb_revision = OptionalStringConfigOption(
         "lldb-git-revision",
-        extra_condition=lambda cls: "lldb" in cls.included_projects,
+        extra_condition=lambda cls: cls._includes_project("lldb"),
         metavar="REVISION",
         help="The git revision for tools/lldb",
     )

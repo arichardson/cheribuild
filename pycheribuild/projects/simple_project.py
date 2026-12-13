@@ -27,7 +27,6 @@
 # OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 # SUCH DAMAGE.
 #
-import argparse
 import errno
 import inspect
 import os
@@ -123,21 +122,6 @@ def _default_stdout_filter(_: bytes) -> None:
 _NO_DISABLED_DEFAULT = object()
 
 
-class DefaultValueOnlyDescriptor:
-    def __init__(self, default):
-        self.default = default
-
-    def __get__(self, instance: "Optional[SimpleProjectBase]", owner: "type[SimpleProjectBase]"):
-        if instance is None:
-            if callable(self.default):
-                return self
-            return list(self.default) if isinstance(self.default, list) else self.default
-        val = self.default(instance.config, instance) if callable(self.default) else self.default
-        if isinstance(val, list):
-            return list(val)
-        return val
-
-
 class PerProjectConfigOption(typing.Generic[T]):
     def __init__(
         self,
@@ -156,27 +140,47 @@ class PerProjectConfigOption(typing.Generic[T]):
         self._kind = kind
         self.extra_condition = kwargs.pop("extra_condition", None)
         self._kwargs = kwargs
+        self._handles: dict[type[SimpleProjectBase], ConfigOptionHandle[T]] = {}
 
-    def register_config_option(self, owner: "type[SimpleProjectBase]", **kwargs) -> ConfigOptionHandle[T]:
+    def _get_handle(self, owner: "type[SimpleProjectBase]") -> "Optional[ConfigOptionHandle[T]]":
+        return self._handles.get(owner)
+
+    def register_config_option(self, owner: "type[SimpleProjectBase]", **kwargs) -> "Optional[ConfigOptionHandle[T]]":
+        if self.extra_condition is not None and not self.extra_condition(owner):
+            self._handles.pop(owner, None)
+            return None
         reg_kwargs = {**self._kwargs, **kwargs}
         show_help = reg_kwargs.get("show_help", False)
         if callable(show_help):
             reg_kwargs["show_help"] = show_help(owner)
-        return owner._add_config_option(self._name, default=self._default, help=self._help, kind=self._kind, **reg_kwargs)
+        handle = owner._add_config_option(
+            self._name, default=self._default, help=self._help, kind=self._kind, **reg_kwargs
+        )
+        if handle is not None:
+            self._handles[owner] = handle
+        else:
+            self._handles.pop(owner, None)
+        return handle
 
-    def __set_name__(self, owner: "type[SimpleProjectBase]", name: str):
-        # we know that _local_config_options is still a dict and not a MappingProxy when called here.
-        local_opts = getattr(owner, "_local_config_options", None)
-        if local_opts is None:
-            local_opts = dict()
-            # If this is a parent mixin class that doesn't inherit from SimpleProjectBase,
-            # we dynamically inject the mutable dict so that the metaclass __new__ hook
-            # will automatically copy and inherit it later during subclass creation.
-            setattr(owner, "_local_config_options", local_opts)
-        typing.cast(typing.MutableMapping[str, PerProjectConfigOption], local_opts)[name] = self
-
-    def __get__(self, instance: "SimpleProjectBase", owner: "type[SimpleProjectBase]") -> T:
-        raise ValueError("Should have been replaced!")
+    def __get__(self, instance: "Optional[SimpleProjectBase]", owner: "type[SimpleProjectBase]") -> T:
+        if instance is None:
+            return typing.cast(T, self)
+        handle = self._handles.get(owner)
+        if handle is not None:
+            return handle.__get__(instance, owner)
+        is_disabled = self.extra_condition is not None and not self.extra_condition(owner)
+        if is_disabled or owner._config_loader.is_completing_arguments:
+            val = (
+                self._disabled_default
+                if is_disabled and self._disabled_default is not _NO_DISABLED_DEFAULT
+                else self._default
+            )
+            if callable(val):
+                val = val(instance.config, instance)
+            if isinstance(val, list):
+                val = list(val)
+            return typing.cast(T, val)
+        raise ValueError(f"Option {self._name} on {owner} was not registered!")
 
 
 if typing.TYPE_CHECKING:
@@ -431,7 +435,6 @@ _clear_line_sequence: bytes = b"\x1b[2K\r" if sys.stdout.isatty() else b"\n"
 
 
 class SimpleProjectBase(AbstractProject, ABC):
-    _commandline_option_group: "Optional[argparse._ArgumentGroup]"
     _config_loader: ConfigLoaderBase
 
     # The source dir/build dir names will be inferred from the target name unless default_directory_basename is set.
@@ -997,9 +1000,11 @@ class SimpleProjectBase(AbstractProject, ABC):
 
     @classmethod
     def _get_config_option_handle(cls, option: str) -> ConfigOptionHandle:
-        attr = inspect.getattr_static(cls, option)
-        assert isinstance(attr, ConfigOptionHandle), f"Expected ConfigOptionHandle for {option}, got {attr}"
-        return attr
+        attr = cls._local_config_options.get(option)
+        assert isinstance(attr, PerProjectConfigOption), f"Expected PerProjectConfigOption for {option}, got {attr}"
+        handle = attr._get_handle(cls)
+        assert handle is not None, f"Option {option} was not registered on {cls}"
+        return handle
 
     @classmethod
     def get_config_option_name(cls, option: str) -> str:
@@ -1019,7 +1024,7 @@ class SimpleProjectBase(AbstractProject, ABC):
         _allow_unknown_targets=False,
         use_default_fallback_config_names=True,
         **kwargs,
-    ) -> ConfigOptionHandle[T]:
+    ) -> "Optional[ConfigOptionHandle[T]]":
         fullname = cls.target + "/" + name
         # We abuse shortname to implement altname
         if altname is not None:
@@ -1028,22 +1033,13 @@ class SimpleProjectBase(AbstractProject, ABC):
             shortname = None
 
         if not cls._config_loader.is_needed_for_completion(fullname, shortname, kind):
-            # We are autocompleting and there is a prefix that won't match this option, so we just return the
-            # default value since it won't be displayed anyway. This should noticeably speed up tab-completion.
-            return typing.cast(ConfigOptionHandle[T], default)
+            # We are autocompleting and there is a prefix that won't match this option, so we just return None
+            # since it won't be displayed anyway. This should noticeably speed up tab-completion.
+            return None
         # Hide stuff like --foo/install-directory from --help
         help_hidden = not show_help
 
-        # check that the group was defined in the current class not a superclass
-        if "_commandline_option_group" not in cls.__dict__:
-            # If we are parsing command line arguments add a group for argparse
-            if hasattr(cls._config_loader, "_parser"):  # XXX:  Use hasattr instead of isinstance to avoid imports.
-                # noinspection PyProtectedMember
-                cls._commandline_option_group = cls._config_loader._parser.add_argument_group(
-                    "Options for target '" + cls.target + "'"
-                )
-            else:
-                cls._commandline_option_group = None
+        group = cls._config_loader.get_target_option_group(cls.target)
         if cls.hide_options_from_help:
             help_hidden = True
         synthetic_base = getattr(cls, "synthetic_base", None)
@@ -1102,7 +1098,7 @@ class SimpleProjectBase(AbstractProject, ABC):
                 type=kind,
                 default=default,
                 _owning_class=cls,
-                group=cls._commandline_option_group,
+                group=group,
                 help_hidden=help_hidden,
                 _fallback_names=fallback_config_names,
                 _legacy_alias_names=legacy_alias_target_names,
@@ -1123,26 +1119,8 @@ class SimpleProjectBase(AbstractProject, ABC):
     def setup_config_options(cls) -> None:
         # assert cls not in cls._config_options_set, "Setup called twice?"
         cls._config_options_set.add(cls)
-        for k, v in cls._local_config_options.items():
-            # If the option has been overwritten to be a constant in a subclass we should not register it - check the
-            # type of the ClassVar to determine if this is actually needed.
-            option = inspect.getattr_static(cls, k)
-            # Register the option if it's a raw descriptor or a ConfigOptionHandle/DefaultValueOnlyDescriptor inherited from a concrete
-            # parent target class that hasn't been registered specifically on this subclass yet (i.e. not in
-            # cls.__dict__). For example, BuildCheriAllianceQEMU (cheri-alliance-qemu) inherits the 'targets' option
-            # as a ConfigOptionHandle from its concrete parent BuildQEMU (qemu), and we must register it
-            # specifically on cheri-alliance-qemu so it resolves to the custom default_targets list.
-            if isinstance(option, PerProjectConfigOption) or (
-                isinstance(option, (ConfigOptionHandle, DefaultValueOnlyDescriptor)) and k not in cls.__dict__
-            ):
-                if v.extra_condition is not None and not v.extra_condition(cls):
-                    # If the option's extra condition is not met, replace the descriptor with
-                    # DefaultValueOnlyDescriptor to dynamically evaluate the default value without
-                    # registering it in the loader.
-                    disabled_val = v._default if v._disabled_default is _NO_DISABLED_DEFAULT else v._disabled_default
-                    setattr(cls, k, DefaultValueOnlyDescriptor(disabled_val))
-                else:
-                    setattr(cls, k, v.register_config_option(cls))
+        for v in cls._local_config_options.values():
+            v.register_config_option(cls)
 
     def __init__(self, config: CheriConfig, *, crosscompile_target: CrossCompileTarget) -> None:
         assert crosscompile_target is not None, "Placeholder class should not be instantiated: " + repr(self)
@@ -1747,30 +1725,18 @@ class SimpleProjectBase(AbstractProject, ABC):
 
 # noinspection PyProtectedMember
 class ProjectSubclassDefinitionHook(ABCMeta):
-    def __new__(cls, name: str, bases: "tuple[type, ...]", namespace: "dict[str, typing.Any]", **kwargs):
-        # We have to set _local_config_options to a new dict here, as this is the first hook that runs before
-        # the __set_name__ function on class members is called (__init_subclass__ is too late).
-        merged_opts = {}
-        for base in bases:
-            old = getattr(base, "_local_config_options", None)
-            if old is not None:
-                merged_opts.update(old)
-        if merged_opts or "_local_config_options" in namespace:
-            namespace = dict(namespace)
-            namespace["_local_config_options"] = {**merged_opts, **namespace.get("_local_config_options", {})}
-        return super().__new__(cls, name, bases, namespace, **kwargs)
-
     def __init__(cls, name: str, bases: "tuple[type, ...]", clsdict: "dict[str, typing.Any]", **kwargs) -> None:
-        # Retrieve the modifiable dict of local config options.
-        local_opts: dict[str, PerProjectConfigOption] = getattr(cls, "_local_config_options", {})
-        if local_opts and isinstance(local_opts, dict):
-            # Prune overridden options that have been redefined as static/non-descriptor values in this subclass
-            for key in list(local_opts.keys()):
-                current_val = inspect.getattr_static(cls, key, None)
-                if not isinstance(current_val, PerProjectConfigOption):
-                    del local_opts[key]
         super().__init__(name, bases, clsdict, **kwargs)
         assert issubclass(cls, SimpleProjectBase)
+        if "synthetic_base" not in clsdict:
+            local_opts: dict[str, PerProjectConfigOption] = {}
+            for base in reversed(cls.__mro__):
+                for k, v in base.__dict__.items():
+                    if isinstance(v, PerProjectConfigOption):
+                        local_opts[k] = v
+                    elif k in local_opts:
+                        del local_opts[k]
+            cls._local_config_options = MappingProxyType(local_opts)
         if clsdict.get("do_not_add_to_targets") is not None:
             if clsdict.get("do_not_add_to_targets") is True:
                 return  # if do_not_add_to_targets is defined within the class we skip it
@@ -1800,8 +1766,6 @@ class ProjectSubclassDefinitionHook(ABCMeta):
                 + " -- set target= or do_not_add_to_targets=True"
             )
         assert target_name is not None
-        # Make the local config options dictionary read-only
-        cls._local_config_options = MappingProxyType(cls._local_config_options)
 
         # The default source/build/install directory name defaults to the target unless explicitly overwritten.
         if "default_directory_basename" not in clsdict and not cls.inherit_default_directory_basename:
