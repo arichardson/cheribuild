@@ -16,7 +16,7 @@ import pytest
 # We can't do from pycheribuild.configloader import ConfigLoader here because that will only update the local copy
 from pycheribuild.config.compilation_targets import CompilationTargets, FreeBSDTargetInfo
 from pycheribuild.config.defaultconfig import CheribuildAction, DefaultCheriConfig
-from pycheribuild.config.loader import ConfigLoaderBase, ConfigOptionHandle, JsonAndCommandLineConfigOption
+from pycheribuild.config.loader import ConfigLoaderBase, JsonAndCommandLineConfigOption
 from pycheribuild.jenkins_utils import jenkins_override_install_dirs_hack
 from pycheribuild.projects import load_all_projects
 from pycheribuild.projects.build_qemu import BuildQEMU
@@ -103,8 +103,7 @@ def test_skip_update():
     # default is false:
     conf = _parse_arguments(["--skip-configure"])
     skip = inspect.getattr_static(conf, "skip_update")
-    assert isinstance(skip, ConfigOptionHandle)
-    assert isinstance(skip._get_option(), JsonAndCommandLineConfigOption)
+    assert isinstance(skip, JsonAndCommandLineConfigOption)
     assert not _parse_arguments(["--skip-configure"]).skip_update
     # check that --no-foo and --foo work:
     assert _parse_arguments(["--skip-update"]).skip_update
@@ -585,9 +584,7 @@ def test_kernconf():
     attr = inspect.getattr_static(freebsd_riscv, "kernel_config")
     # previously we would replace the command line attribute with a string -> check this is no longer true
     assert isinstance(attr, PerProjectConfigOption)
-    assert isinstance(
-        freebsd_riscv._get_config_option_handle("kernel_config")._get_option(), JsonAndCommandLineConfigOption
-    )
+    assert isinstance(freebsd_riscv._get_config_option("kernel_config"), JsonAndCommandLineConfigOption)
     assert freebsd_riscv.kernel_config == ["FOO"]
     assert cheribsd_riscv_hybrid.kernel_config == ["LINT"]
     assert freebsd_native.kernel_config == ["LINT"]
@@ -842,7 +839,7 @@ def test_freebsd_toolchains(
     config = _parse_arguments(args)
     project = _get_target_instance(target, config, BuildFreeBSD)
     if "with-default-options" in target:
-        assert f"{target}/toolchain" not in config.loader.option_handles
+        assert f"{target}/toolchain" not in config.loader.options
     if isinstance(expected_path, SystemClangIfExistsElse):
         clang_root, _, _ = project._try_find_compatible_system_clang()
         expected_path = str(clang_root / "bin/clang") if clang_root is not None else expected_path.fallback
@@ -1333,7 +1330,7 @@ def test_mfs_root_kernel_config_options():
         attr
         for attr, opt in project._local_config_options.items()
         if isinstance(inspect.getattr_static(project, attr), PerProjectConfigOption)
-        and opt._get_handle(project.__class__, project.crosscompile_target) is not None
+        and opt._get_option(project.__class__, project.crosscompile_target) is not None
     ]
     config_options.sort()
     assert config_options == [
@@ -1343,7 +1340,6 @@ def test_mfs_root_kernel_config_options():
         "auto_var_init",
         "build_alternate_abi_kernels",
         "build_bench_kernels",
-        "build_benchmark_abi_kernels",
         "build_fett_kernels",
         "build_fpga_kernels",
         "build_nocaprevoke_kernels",
@@ -1733,10 +1729,7 @@ def test_get_config_option_value():
     from pycheribuild.__main__ import get_config_option_value
 
     config = _parse_arguments(["--source-root=/custom/src", "--cheribsd-riscv64-purecap/build-fpga-kernels"])
-    assert get_config_option_value(config.loader.option_handles["source-root"], config) == Path("/custom/src")
-    assert (
-        get_config_option_value(config.loader.option_handles["cheribsd-riscv64-purecap/build-fpga-kernels"], config)
-        is True
-    )
+    assert get_config_option_value(config.loader.options["source-root"], config) == Path("/custom/src")
+    assert get_config_option_value(config.loader.options["cheribsd-riscv64-purecap/build-fpga-kernels"], config) is True
     with pytest.raises(LookupError, match="cannot be queried since it is a generic fallback value"):
-        get_config_option_value(config.loader.option_handles["cheribsd/build-fpga-kernels"], config)
+        get_config_option_value(config.loader.options["cheribsd/build-fpga-kernels"], config)

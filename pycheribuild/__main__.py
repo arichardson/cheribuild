@@ -44,7 +44,7 @@ from .config.defaultconfig import CheribuildAction, DefaultCheribuildConfigLoade
 # First thing we need to do is set up the config loader (before importing anything else!)
 # We can't do from .configloader import ConfigLoader here because that will only update the local copy!
 # https://stackoverflow.com/questions/3536620/how-to-change-a-module-variable-from-another-module
-from .config.loader import ConfigOptionHandle, MyJsonEncoder
+from .config.loader import ConfigOptionBase, MyJsonEncoder
 from .processutils import (
     is_debugger_attached,
     print_command,
@@ -132,8 +132,7 @@ def check_not_root() -> None:
 
 
 # noinspection PyProtectedMember
-def get_config_option_value(handle: ConfigOptionHandle, config: DefaultCheriConfig) -> str:
-    option = handle._get_option()
+def get_config_option_value(option: ConfigOptionBase, config: DefaultCheriConfig) -> str:
     if option.is_fallback_only:
         raise LookupError(
             f"Option '{option.full_option_name}' cannot be queried since it is a generic fallback value"
@@ -192,7 +191,7 @@ def real_main() -> None:
         json_dict = OrderedDict()
         cheri_config.pretend = True
         cheri_config.quiet = True
-        for v in cheri_config.loader.option_handles.values():
+        for v in cheri_config.loader.options.values():
             try:
                 json_dict[v.full_option_name] = get_config_option_value(v, cheri_config)
             except LookupError:
@@ -204,13 +203,13 @@ def real_main() -> None:
     elif cheri_config.get_config_option:
         if "/" in cheri_config.get_config_option:
             target_manager.register_config_options_for_target_prefix(cheri_config.get_config_option.split("/", 1)[0])
-        if cheri_config.get_config_option not in config_loader.option_handles:
+        if cheri_config.get_config_option not in config_loader.options:
             fatal_error("Unknown config key", cheri_config.get_config_option, pretend=False)
         cheri_config.pretend = True
         cheri_config.quiet = True
-        handle = config_loader.option_handles[cheri_config.get_config_option]
+        option = config_loader.options[cheri_config.get_config_option]
         try:
-            print(get_config_option_value(handle, cheri_config))
+            print(get_config_option_value(option, cheri_config))
         except LookupError as e:
             fatal_error(*e.args, pretend=False)
         sys.exit()

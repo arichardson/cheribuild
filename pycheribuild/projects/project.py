@@ -913,7 +913,7 @@ class Project(SimpleProject):
             self.repository.url = self._repository_url
         if self._build_dir is not None:
             assert isinstance(self._build_dir, ReuseOtherProjectBuildDir)
-            initial_build_dir = self._get_config_option_handle("_initial_build_dir")
+            initial_build_dir = self._get_config_option("_initial_build_dir")
             # noinspection PyProtectedMember
             assert initial_build_dir._get_default_value(self.config, self) is None, (
                 "initial build dir != None for ReuseOtherProjectBuildDir"

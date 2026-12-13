@@ -408,7 +408,7 @@ class BuildQEMUBase(AutotoolsProject):
             self.configure_args.append("--smbd=" + str(smbd_path))
 
         chosen_targets = self.qemu_targets
-        if self._get_config_option_handle("qemu_targets").is_default_value:
+        if self._get_config_option("qemu_targets").is_default_value:
             if (self.source_dir / "configs/targets/riscv32cheristd-softmmu.mak").exists():
                 if "riscv32cheristd-softmmu" not in chosen_targets:
                     chosen_targets += ",riscv32cheristd-softmmu"

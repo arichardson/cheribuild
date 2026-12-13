@@ -45,10 +45,9 @@ from enum import Enum
 from pathlib import Path
 
 from .computed_default_value import ComputedDefaultValue
-from .config_loader_base import (  # noqa: F401
+from .config_loader_base import (
     ConfigLoaderBase,
     ConfigOptionBase,
-    ConfigOptionHandle,
     DefaultValueOnlyConfigOption,
     _LoadedConfigValue,
 )
@@ -607,7 +606,7 @@ class CommandLineConfigLoader(ConfigLoaderBase):
                     all_options = getattr(self._parser, "_option_string_actions", {}).keys()
                     if not all_options:
                         error_message("Internal argparse API change, cannot detect available command line options.")
-                        all_options = ["--" + opt for opt in self.option_handles.keys()]
+                        all_options = ["--" + opt for opt in self.options.keys()]
                     suggestions = difflib.get_close_matches(x, all_options)
                 errmsg = "unknown argument '" + x + "'"
                 if suggestions:
@@ -856,23 +855,21 @@ class JsonAndCommandLineConfigLoader(CommandLineConfigLoader):
 
         if "/" in fullname:
             self._register_target_options_for_prefix(fullname.split("/", 1)[0])
-        found_handle = self.option_handles.get(fullname)
+        found_option = self.options.get(fullname)
         # see if it is one of the alternate names is valid
-        if found_handle is None:
-            for handle in self.option_handles.values():
-                option = handle._get_option()
+        if found_option is None:
+            for option in self.options.values():
                 # only handle alternate names that aren't one character long
                 if option.shortname and len(option.shortname) > 1:
                     alternate_name = option.shortname.lstrip("-")
                     if fullname == alternate_name:
-                        found_handle = handle  # fine
+                        found_option = option  # fine
                         break
                 if option.alias_names and fullname in option.alias_names:
-                    found_handle = handle  # fine
+                    found_option = option  # fine
                     break
 
-        if found_handle is not None:
-            found_option = found_handle._get_option()
+        if found_option is not None:
             # Found an option, now verify that it's not a command-line only option
             if not isinstance(found_option, JsonAndCommandLineConfigOption):
                 errmsg = "Option '" + fullname + "' cannot be used in the config file"

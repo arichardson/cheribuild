@@ -2011,7 +2011,7 @@ class BuildCHERIBSD(BuildFreeBSD):
 
     def extra_kernel_configs(self) -> "list[CheriBSDConfig]":
         # Everything that is not the default kernconf
-        option = self._get_config_option_handle("kernel_config")
+        option = self._get_config_option("kernel_config")
         if self.has_default_buildkernel_kernel_config() and not option.is_default_value:
             return []
         configs = self._get_all_kernel_configs()

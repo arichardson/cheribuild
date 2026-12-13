@@ -109,7 +109,7 @@ def jenkins_override_install_dirs_hack(cheri_config: CheriConfig, install_prefix
             project = target._get_or_create_project_no_setup(None, cheri_config, caller=None)
             assert isinstance(project, Project)
             # noinspection PyProtectedMember
-            i = project._get_config_option_handle("_install_dir")._get_option()
+            i = project._get_config_option("_install_dir")
             assert isinstance(i, CommandLineConfigOption)
             # But don't change it if it was specified on the command line. Note: This also does the config
             # inheritance: i.e. setting --cheribsd/install-dir will also affect cheribsd-cheri/cheribsd-mips

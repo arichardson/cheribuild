@@ -31,7 +31,7 @@ import os
 import shlex
 import sys
 import typing
-from abc import ABC, ABCMeta, abstractmethod
+from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Callable, Optional, Union
 
@@ -71,7 +71,7 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
     _parsed_args: typing.Any = None
     _config_path: Optional[Path] = None
 
-    option_handles: "dict[str, ConfigOptionHandle]" = {}
+    options: "dict[str, ConfigOptionBase]" = {}
     _json: "dict[str, _LoadedConfigValue]" = {}
     is_completing_arguments: bool = "_ARGCOMPLETE" in os.environ
     is_generating_readme: bool = "_GENERATING_README" in os.environ
@@ -92,8 +92,8 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
     ):
         self.__option_cls: type[ConfigOptionBase] = option_cls
         self.__command_line_only_options_cls: type[ConfigOptionBase] = command_line_only_options_cls
-        self.option_handles: dict[str, ConfigOptionHandle] = {}
-        self._descriptor_handles: dict[tuple[object, ...], ConfigOptionHandle] = {}
+        self.options: dict[str, ConfigOptionBase] = {}
+        self._descriptor_options: dict[tuple[object, ...], ConfigOptionBase] = {}
         self._registered_classes: set[tuple[type, typing.Any]] = set()
         self._register_target_options_prefix_callback: Optional[Callable[[str], None]] = None
         self._register_all_target_options_callback: Optional[Callable[[], None]] = None
@@ -228,8 +228,6 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
         _xtarget: typing.Any = None,
         _fallback_names: "Optional[list[str]]" = None,
         option_cls: "Optional[type[ConfigOptionBase[str]]]" = None,
-        replaceable=False,
-        fallback_replaceable: "Optional[bool]" = None,
         **kwargs,
     ) -> str: ...
 
@@ -245,8 +243,6 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
         _xtarget: typing.Any = None,
         _fallback_names: "Optional[list[str]]" = None,
         option_cls: "Optional[type[ConfigOptionBase[T]]]" = None,
-        replaceable=False,
-        fallback_replaceable: "Optional[bool]" = None,
         **kwargs,
     ) -> T: ...
 
@@ -262,27 +258,21 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
         _xtarget: typing.Any = None,
         _fallback_names: "Optional[list[str]]" = None,
         option_cls=None,
-        replaceable=False,
-        fallback_replaceable: "Optional[bool]" = None,
         **kwargs,
     ) -> typing.Any:
         if option_cls is None:
             option_cls = self.__option_cls
-        # If there is a option this one inherits the value from (e.g. cheribsd-riscv64-purecap/foo -> cheribsd/foo),
-        # we register the fallback option when we first encounter a usage or all prior usages are replaceable (e.g.
-        # so that cheribsd-riscv64-purecap/foo creates cheribsd/foo even if cheribsd-riscv64/foo was enumerated first
-        # and only_add_for_targets excluded it).
+        # If there is an option this one inherits the value from (e.g. cheribsd-riscv64-purecap/foo -> cheribsd/foo),
+        # we register the fallback option when we first encounter a usage.
         if _fallback_names:
             for fallback_name in _fallback_names:
-                fallback_handle = self.option_handles.get(fallback_name)
-                if fallback_handle is None or fallback_handle.replaceable:
+                if fallback_name not in self.options:
                     # Do not assign an owning class or a default value to this implicitly added fallback option.
                     self.add_option(
                         fallback_name,
                         type=type,
                         default=None,
                         option_cls=option_cls,
-                        replaceable=replaceable if fallback_replaceable is None else fallback_replaceable,
                         is_fallback=True,
                         **kwargs,
                     )
@@ -297,11 +287,9 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
             _fallback_names=_fallback_names,
             **kwargs,
         )
-        if name in self.option_handles:
-            self.option_handles[name]._replace_option(option, replaceable)
-        else:
-            self.option_handles[name] = ConfigOptionHandle(option, replaceable)
-        return self.option_handles[name]
+        assert name not in self.options, f"Duplicate option {name}"
+        self.options[name] = option
+        return option
 
     @typing.overload
     def add_optional_option(
@@ -340,8 +328,7 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
     def load(self) -> None: ...
 
     def finalize_options(self, available_targets, **kwargs) -> None:
-        for handle in self.option_handles.values():
-            handle._finalize()
+        pass
 
     def reload(self) -> None:
         """
@@ -351,8 +338,7 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
         self.load()
 
     def reset(self) -> None:
-        for handle in self.option_handles.values():
-            option = handle._get_option()
+        for option in self.options.values():
             option._cached = None
             option._is_default_value = False
 
@@ -381,37 +367,7 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
     def targets(self) -> "list[str]": ...
 
 
-class AbstractConfigOption(typing.Generic[T], metaclass=ABCMeta):
-    @abstractmethod
-    def load_option(
-        self, config: "ConfigBase", instance: "Optional[object]", _: type, raise_err_if_default=False
-    ) -> T: ...
-
-    @abstractmethod
-    def _load_option_impl(self, config: "ConfigBase", target_option_name) -> "Optional[_LoadedConfigValue]": ...
-
-    @abstractmethod
-    def debug_msg(self, *args, **kwargs) -> None: ...
-
-    @property
-    @abstractmethod
-    def full_option_name(self) -> str: ...
-
-    @property
-    @abstractmethod
-    def is_default_value(self) -> bool: ...
-
-    @abstractmethod
-    def __get__(self, instance, owner) -> T: ...
-
-    @abstractmethod
-    def _get_default_value(self, config: "ConfigBase", instance: "Optional[object]" = None) -> Optional[T]: ...
-
-    @abstractmethod
-    def _convert_type(self, loaded_result: _LoadedConfigValue) -> "Optional[T]": ...
-
-
-class ConfigOptionBase(AbstractConfigOption[T]):
+class ConfigOptionBase(typing.Generic[T], ABC):
     def __init__(
         self,
         name: str,
@@ -438,7 +394,7 @@ class ConfigOptionBase(AbstractConfigOption[T]):
         if _fallback_names:
             assert _loader is not None
             for name in _fallback_names:
-                assert _loader.option_handles.get(name) is not None or _loader.is_completing_arguments
+                assert _loader.options.get(name) is not None or _loader.is_completing_arguments
         self._fallback_names = _fallback_names  # for targets such as gdb-mips, etc
         self.alias_names = _legacy_alias_names  # for targets such as gdb-mips, etc
         self._is_default_value = False
@@ -462,9 +418,9 @@ class ConfigOptionBase(AbstractConfigOption[T]):
                     break
         if result is None and self._fallback_names is not None:
             for fallback_name in self._fallback_names:
-                fallback_handle = self._loader.option_handles.get(fallback_name)
-                assert fallback_handle is not None
-                result = fallback_handle._load_option_impl(config, fallback_name)
+                fallback_option = self._loader.options.get(fallback_name)
+                assert fallback_option is not None
+                result = fallback_option._load_option_impl(config, fallback_name)
                 if result is not None:
                     self.debug_msg("Using fallback config option value", fallback_name, "for", self.name, "->", result)
                     assert isinstance(result, _LoadedConfigValue)
@@ -496,6 +452,7 @@ class ConfigOptionBase(AbstractConfigOption[T]):
             )
             sys.exit()
 
+    @abstractmethod
     def _load_option_impl(self, config: "ConfigBase", target_option_name) -> "Optional[_LoadedConfigValue]":
         # target_option_name may not be the same as self.full_option_name if we are loading the fallback value
         raise NotImplementedError()
@@ -589,54 +546,3 @@ class DefaultValueOnlyConfigOption(ConfigOptionBase[T]):
 
     def _load_option_impl(self, config: "ConfigBase", target_option_name):
         return None  # always use the default value
-
-
-class ConfigOptionHandle(AbstractConfigOption[T]):
-    def __init__(self, option: "ConfigOptionBase[T]", replaceable: bool):
-        super().__init__()
-        self.__option = option
-        self.__replaceable = replaceable
-
-    def _finalize(self) -> None:
-        self.__replaceable = False
-
-    def _get_option(self) -> "ConfigOptionBase[T]":
-        return self.__option
-
-    def _replace_option(self, option: "ConfigOptionBase[T]", replaceable: bool):
-        assert self.__replaceable, f"Cannot replace non-replaceable option {self.full_option_name}"
-        self.__option = option
-        self.__replaceable = replaceable
-
-    @property
-    def replaceable(self) -> bool:
-        return self.__replaceable
-
-    def load_option(self, config: "ConfigBase", instance: "Optional[object]", _: type, raise_err_if_default=False) -> T:
-        return self._get_option().load_option(config, instance, _, raise_err_if_default)
-
-    def _load_option_impl(self, config: "ConfigBase", target_option_name) -> "Optional[_LoadedConfigValue]":
-        return self._get_option()._load_option_impl(config, target_option_name)
-
-    def debug_msg(self, *args, **kwargs) -> None:
-        return self._get_option().debug_msg(*args, **kwargs)
-
-    @property
-    def full_option_name(self) -> str:
-        return self._get_option().full_option_name
-
-    @property
-    def is_default_value(self) -> bool:
-        return self._get_option().is_default_value
-
-    def __get__(self, instance, owner) -> T:
-        return self._get_option().__get__(instance, owner)
-
-    def _get_default_value(self, config: "ConfigBase", instance: "Optional[object]" = None) -> Optional[T]:
-        return self._get_option()._get_default_value(config, instance)
-
-    def _convert_type(self, loaded_result: _LoadedConfigValue) -> "Optional[T]":
-        return self._get_option()._convert_type(loaded_result)
-
-    def __repr__(self) -> str:
-        return f"<{self.__class__.__name__}({self.__option!r} replaceable={self.__replaceable})>"

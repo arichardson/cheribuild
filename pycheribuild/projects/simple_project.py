@@ -45,7 +45,7 @@ from types import MappingProxyType
 from typing import Callable, Optional, TypeVar, Union, final
 
 from ..config.chericonfig import CheriConfig, ComputedDefaultValue, MipsFloatAbi, RiscvFloatAbi
-from ..config.config_loader_base import ConfigLoaderBase, ConfigOptionHandle, DefaultValueOnlyConfigOption
+from ..config.config_loader_base import ConfigLoaderBase, ConfigOptionBase
 from ..config.target_info import (
     AbstractProject,
     AutoVarInit,
@@ -141,33 +141,43 @@ class PerProjectConfigOption(typing.Generic[T]):
         self.extra_condition: Optional[Callable[[type[SimpleProjectBase], CrossCompileTarget], bool]] = kwargs.pop(
             "extra_condition", None
         )
+        self.only_add_for_targets: Optional[tuple[CrossCompileTarget, ...]] = kwargs.pop("only_add_for_targets", None)
+        self._allow_unknown_targets: bool = kwargs.pop("_allow_unknown_targets", False)
         self._kwargs = kwargs
 
     def _check_extra_condition(self, owner: "type[SimpleProjectBase]", xtarget: CrossCompileTarget) -> bool:
-        if self.extra_condition is None:
-            return True
-        return self.extra_condition(owner, xtarget)
+        if self.extra_condition is not None and not self.extra_condition(owner, xtarget):
+            return False
+        if self.only_add_for_targets is not None:
+            # Some config options only apply to certain targets -> only register them for those targets.
+            if not self._allow_unknown_targets:
+                supported = owner.supported_architectures()
+                for t in self.only_add_for_targets:
+                    assert t in supported, f"{owner.__name__}: some of {self.only_add_for_targets} not in {supported}"
+            if xtarget not in self.only_add_for_targets:
+                return False
+        return True
 
-    def _get_handle(
+    def _get_option(
         self, owner: "type[SimpleProjectBase]", xtarget: CrossCompileTarget
-    ) -> "Optional[ConfigOptionHandle[T]]":
+    ) -> "Optional[ConfigOptionBase[T]]":
         loader = owner._config_loader
         if (owner, xtarget) not in loader._registered_classes:
             owner.setup_config_options(xtarget)
-        return loader._descriptor_handles.get((self, owner, xtarget))
+        return loader._descriptor_options.get((self, owner, xtarget))
 
     def register_config_option(
         self, owner: "type[SimpleProjectBase]", xtarget: CrossCompileTarget, **kwargs
-    ) -> "Optional[ConfigOptionHandle[T]]":
+    ) -> "Optional[ConfigOptionBase[T]]":
         loader = owner._config_loader
         if not self._check_extra_condition(owner, xtarget):
-            loader._descriptor_handles.pop((self, owner, xtarget), None)
+            loader._descriptor_options.pop((self, owner, xtarget), None)
             return None
         reg_kwargs = {**self._kwargs, **kwargs}
         show_help = reg_kwargs.get("show_help", False)
         if callable(show_help):
             reg_kwargs["show_help"] = show_help(owner)
-        handle = owner._add_config_option(
+        option = owner._add_config_option(
             self._name,
             default=self._default,
             help=self._help,
@@ -175,11 +185,11 @@ class PerProjectConfigOption(typing.Generic[T]):
             xtarget=xtarget,
             **reg_kwargs,
         )
-        if handle is not None:
-            loader._descriptor_handles[(self, owner, xtarget)] = handle
+        if option is not None:
+            loader._descriptor_options[(self, owner, xtarget)] = option
         else:
-            loader._descriptor_handles.pop((self, owner, xtarget), None)
-        return handle
+            loader._descriptor_options.pop((self, owner, xtarget), None)
+        return option
 
     @typing.overload
     def __get__(self, instance: None, owner: "type[SimpleProjectBase]") -> "typing.Self": ...
@@ -193,9 +203,9 @@ class PerProjectConfigOption(typing.Generic[T]):
         if instance is None:
             return typing.cast(T, self)
         xtarget = instance.crosscompile_target
-        handle = self._get_handle(owner, xtarget)
-        if handle is not None:
-            return handle.__get__(instance, owner)
+        option = self._get_option(owner, xtarget)
+        if option is not None:
+            return option.__get__(instance, owner)
         is_disabled = not self._check_extra_condition(owner, xtarget)
         if is_disabled or owner._config_loader.is_completing_arguments:
             val = (
@@ -905,17 +915,15 @@ class SimpleProjectBase(AbstractProject, ABC):
     def commandline_to_str(args: "typing.Iterable[Union[str,Path]]") -> str:
         return commandline_to_str(args)
 
-    def _get_config_option_handle(self, option: str) -> ConfigOptionHandle:
+    def _get_config_option(self, option: str) -> ConfigOptionBase:
         attr = self._local_config_options.get(option)
         assert isinstance(attr, PerProjectConfigOption), f"Expected PerProjectConfigOption for {option}, got {attr}"
-        handle = attr._get_handle(self.__class__, self.crosscompile_target)
-        assert handle is not None, (
-            f"Option {option} was not registered on {self.__class__} for {self.crosscompile_target}"
-        )
-        return handle
+        opt = attr._get_option(self.__class__, self.crosscompile_target)
+        assert opt is not None, f"Option {option} was not registered on {self.__class__} for {self.crosscompile_target}"
+        return opt
 
     def get_config_option_name(self, option: str) -> str:
-        return self._get_config_option_handle(option).full_option_name
+        return self._get_config_option(option).full_option_name
 
     @classmethod
     def _add_config_option(
@@ -927,12 +935,10 @@ class SimpleProjectBase(AbstractProject, ABC):
         xtarget: CrossCompileTarget,
         show_help=False,
         altname: "Optional[str]" = None,
-        only_add_for_targets: "Optional[tuple[CrossCompileTarget, ...]]" = None,
         extra_fallback_config_names: "Optional[list[str]]" = None,
-        _allow_unknown_targets=False,
         use_default_fallback_config_names=True,
         **kwargs,
-    ) -> "Optional[ConfigOptionHandle[T]]":
+    ) -> "Optional[ConfigOptionBase[T]]":
         is_multiarch = cls._always_add_suffixed_targets or len(cls.supported_architectures()) > 1
         target_name = cls.get_target_name(xtarget)
         fullname = target_name + "/" + name
@@ -958,22 +964,6 @@ class SimpleProjectBase(AbstractProject, ABC):
             # base version is enough. They will still be included in --help-all
             help_hidden = True
             fallback_name_base = cls.target
-
-        if only_add_for_targets is not None:
-            # Some config options only apply to certain targets -> add them to those targets and the generic one
-            # If we are adding to the base class or the target is not in the list, emit a warning
-            if not _allow_unknown_targets:
-                for t in only_add_for_targets:
-                    assert t in cls.supported_architectures(), (
-                        cls.__name__
-                        + ": some of "
-                        + str(only_add_for_targets)
-                        + " not in "
-                        + str(cls.supported_architectures())
-                    )
-            if xtarget not in only_add_for_targets and not typing.TYPE_CHECKING:
-                kwargs["option_cls"] = DefaultValueOnlyConfigOption
-                kwargs["fallback_replaceable"] = True
 
         # We don't want to inherit certain options from the non-target specific class since they should always be
         # set directly for that target. Currently the only such option is build-directory since sharing that would
@@ -1002,7 +992,7 @@ class SimpleProjectBase(AbstractProject, ABC):
         )
         legacy_alias_target_names = [tgt + "/" + name for tgt in config_file_aliases]
         return typing.cast(
-            ConfigOptionHandle[T],
+            ConfigOptionBase[T],
             cls._config_loader.add_option(
                 fullname,
                 shortname,

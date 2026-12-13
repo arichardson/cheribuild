@@ -7,7 +7,7 @@ import pytest
 from .setup_mock_chericonfig import CheriConfig, setup_mock_chericonfig
 from pycheribuild.config.compilation_targets import CompilationTargets
 from pycheribuild.config.config_loader_base import ComputedDefaultValue
-from pycheribuild.config.loader import ConfigOptionHandle
+from pycheribuild.config.loader import ConfigOptionBase
 from pycheribuild.config.target_info import BasicCompilationTargets, DefaultInstallDir
 from pycheribuild.processutils import CompilerInfo
 from pycheribuild.projects.cmake_project import CMakeProject
@@ -137,7 +137,7 @@ def test_mixin_and_overridden_config_options():
     assert "base_option" not in TestConcreteProject._local_config_options
 
     instance = TestConcreteProject(config, crosscompile_target=BasicCompilationTargets.NATIVE_NON_PURECAP)
-    assert isinstance(instance._get_config_option_handle("mixin_option"), ConfigOptionHandle)
+    assert isinstance(instance._get_config_option("mixin_option"), ConfigOptionBase)
     assert instance.mixin_option is True
     assert instance.base_option is True
 
@@ -188,21 +188,21 @@ def test_conditional_config_options():
     # Verify that the options are registered in the config loader for native, but not for cross
     native_target_name = TestMultiArchProject.get_target_name(CompilationTargets.NATIVE)
     cross_target_name = TestMultiArchProject.get_target_name(CompilationTargets.CHERIBSD_RISCV_XCHERI_PURECAP)
-    assert native_target_name + "/cond-option" in config.loader.option_handles
-    assert cross_target_name + "/cond-option" not in config.loader.option_handles
-    assert native_target_name + "/computed-option" in config.loader.option_handles
-    assert cross_target_name + "/computed-option" not in config.loader.option_handles
+    assert native_target_name + "/cond-option" in config.loader.options
+    assert cross_target_name + "/cond-option" not in config.loader.options
+    assert native_target_name + "/computed-option" in config.loader.options
+    assert cross_target_name + "/computed-option" not in config.loader.options
 
     # Verify type of the field (should remain PerProjectConfigOption, with a handle only for native)
     opt = inspect.getattr_static(TestMultiArchProject, "cond_option")
     assert isinstance(opt, PerProjectConfigOption)
-    assert isinstance(opt._get_handle(TestMultiArchProject, CompilationTargets.NATIVE), ConfigOptionHandle)
-    assert opt._get_handle(TestMultiArchProject, CompilationTargets.CHERIBSD_RISCV_XCHERI_PURECAP) is None
+    assert isinstance(opt._get_option(TestMultiArchProject, CompilationTargets.NATIVE), ConfigOptionBase)
+    assert opt._get_option(TestMultiArchProject, CompilationTargets.CHERIBSD_RISCV_XCHERI_PURECAP) is None
 
     computed_opt = inspect.getattr_static(TestMultiArchProject, "computed_option")
     assert isinstance(computed_opt, PerProjectConfigOption)
-    assert isinstance(computed_opt._get_handle(TestMultiArchProject, CompilationTargets.NATIVE), ConfigOptionHandle)
-    assert computed_opt._get_handle(TestMultiArchProject, CompilationTargets.CHERIBSD_RISCV_XCHERI_PURECAP) is None
+    assert isinstance(computed_opt._get_option(TestMultiArchProject, CompilationTargets.NATIVE), ConfigOptionBase)
+    assert computed_opt._get_option(TestMultiArchProject, CompilationTargets.CHERIBSD_RISCV_XCHERI_PURECAP) is None
 
     instance_cond = TestMultiArchProject(config, crosscompile_target=CompilationTargets.NATIVE)
     assert isinstance(instance_cond.cond_option, int)
@@ -242,8 +242,8 @@ def test_subclass_option_inheritance_from_concrete_parent(tmp_path):
             pass
 
     # Options are registered lazily on demand when accessed
-    assert "parent-concrete/parent-option" not in config.loader.option_handles
-    assert "child-concrete/parent-option" not in config.loader.option_handles
+    assert "parent-concrete/parent-option" not in config.loader.options
+    assert "child-concrete/parent-option" not in config.loader.options
 
     parent_instance = ParentConcreteProject(config, crosscompile_target=CompilationTargets.NATIVE)
     child_instance = ChildConcreteProject(config, crosscompile_target=CompilationTargets.NATIVE)
@@ -251,8 +251,8 @@ def test_subclass_option_inheritance_from_concrete_parent(tmp_path):
     assert child_instance.parent_option == 100
 
     # Both parent and child target classes should now have their respective option registered in the config loader
-    assert "parent-concrete/parent-option" in config.loader.option_handles
-    assert "child-concrete/parent-option" in config.loader.option_handles
+    assert "parent-concrete/parent-option" in config.loader.options
+    assert "child-concrete/parent-option" in config.loader.options
 
 
 def test_subclass_reenables_conditional_option_and_disabled_default(tmp_path):
@@ -283,12 +283,12 @@ def test_subclass_reenables_conditional_option_and_disabled_default(tmp_path):
     DisabledParentProject.setup_config_options()
     EnabledChildProject.setup_config_options()
 
-    assert "disabled-parent/feature-flag" not in config.loader.option_handles
-    assert "enabled-child/feature-flag" in config.loader.option_handles
+    assert "disabled-parent/feature-flag" not in config.loader.options
+    assert "enabled-child/feature-flag" in config.loader.options
     opt = inspect.getattr_static(DisabledParentProject, "feature_flag")
     assert isinstance(opt, PerProjectConfigOption)
-    assert opt._get_handle(DisabledParentProject, CompilationTargets.NATIVE) is None
-    assert isinstance(opt._get_handle(EnabledChildProject, CompilationTargets.NATIVE), ConfigOptionHandle)
+    assert opt._get_option(DisabledParentProject, CompilationTargets.NATIVE) is None
+    assert isinstance(opt._get_option(EnabledChildProject, CompilationTargets.NATIVE), ConfigOptionBase)
 
     parent_inst = DisabledParentProject(config, crosscompile_target=CompilationTargets.NATIVE)
     child_inst = EnabledChildProject(config, crosscompile_target=CompilationTargets.NATIVE)
