@@ -42,10 +42,11 @@ from abc import ABCMeta
 from enum import Enum
 from functools import cached_property
 from pathlib import Path
+from types import MappingProxyType
 from typing import Optional
 
 from .computed_default_value import ComputedDefaultValue
-from .config_loader_base import ConfigLoaderBase
+from .config_loader_base import ConfigLoaderBase, ConfigOptionBase, ConfigOptionDescriptor, collect_config_options
 from ..processutils import get_compiler_info, latest_system_clang_tool, run_command
 from ..utils import (
     ConfigBase,
@@ -198,6 +199,8 @@ def _default_lld_path(config: "CheriConfig", _) -> Path:
 
 
 class CheriConfig(ConfigBase, metaclass=ABCMeta):
+    _local_config_options: "typing.ClassVar[typing.Mapping[str, ConfigOptionDescriptor]]" = MappingProxyType({})
+
     # These properties need to be set in the derived class
     output_root: Path
     source_root: Path
@@ -225,6 +228,17 @@ class CheriConfig(ConfigBase, metaclass=ABCMeta):
     start_with: Optional[str] = None
     start_after: Optional[str] = None
 
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
+        cls._local_config_options = collect_config_options(cls)
+
+    def _get_config_option(self, option: str) -> ConfigOptionBase:
+        attr = self._local_config_options.get(option)
+        assert isinstance(attr, ConfigOptionDescriptor), f"Expected ConfigOptionDescriptor for {option}, got {attr}"
+        opt = attr._get_cheri_config_option(self.loader)
+        assert opt is not None, f"Option {option} was not registered on {self.__class__}"
+        return opt
+
     def __init__(
         self,
         loader: "ConfigLoaderBase[typing.Self]",
@@ -238,6 +252,8 @@ class CheriConfig(ConfigBase, metaclass=ABCMeta):
 
         loader._cheri_config = self
         self.loader = loader
+        for v in self._local_config_options.values():
+            v.register_cheri_config_option(loader)
         self.pretend = loader.add_commandline_only_bool_option(
             "pretend", "p", help="Only print the commands instead of running them"
         )

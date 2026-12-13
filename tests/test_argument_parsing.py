@@ -74,8 +74,8 @@ def _parse_arguments(
 ) -> DefaultCheriConfig:
     assert isinstance(args, list)
     assert all(isinstance(arg, str) for arg in args), "Invalid argv " + str(args)
-    ConfigLoaderBase._cheri_config._cached_deps = collections.defaultdict(dict)
     assert isinstance(ConfigLoaderBase._cheri_config, DefaultCheriConfig)
+    ConfigLoaderBase._cheri_config._cached_deps = collections.defaultdict(dict)
     target_manager.reset()
     ConfigLoaderBase._cheri_config.loader._config_path = config_file
     sys.argv = ["cheribuild.py", *args]
