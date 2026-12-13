@@ -35,8 +35,9 @@ from typing import Optional
 from .config.chericonfig import CheriConfig
 from .config.jenkinsconfig import JenkinsConfig
 from .config.loader import CommandLineConfigOption
-from .config.target_info import AbstractProject, CrossCompileTarget
+from .config.target_info import CrossCompileTarget
 from .projects.project import ComputedDefaultValue, Project
+from .projects.simple_project import SimpleProject
 from .targets import Target, TargetBase, target_manager
 from .utils import fatal_error, status_update
 
@@ -67,7 +68,7 @@ def jenkins_override_install_dirs_hack(cheri_config: CheriConfig, install_prefix
         if target.xtarget.is_native():
             fatal_error("Cannot use non-existent sysroot for native target", target.name, pretend=False)
 
-    def expected_install_root(p: AbstractProject, tgt: TargetBase) -> Path:
+    def expected_install_root(p: SimpleProject, tgt: TargetBase) -> Path:
         if tgt in sysroot_targets:
             return p.target_info.sysroot_dir
         else:
@@ -81,7 +82,7 @@ def jenkins_override_install_dirs_hack(cheri_config: CheriConfig, install_prefix
         else:
             return install_prefix_arg
 
-    def expected_install_path(p: AbstractProject, tgt: TargetBase) -> Path:
+    def expected_install_path(p: SimpleProject, tgt: TargetBase) -> Path:
         root_dir = expected_install_root(p, tgt)
         install_prefix = expected_install_prefix(tgt)
         return Path(f"{root_dir}{install_prefix}")

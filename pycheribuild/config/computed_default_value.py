@@ -34,11 +34,12 @@ T = typing.TypeVar("T")
 if typing.TYPE_CHECKING:  # no-combine
     from typing import Optional  # no-combine
 
-    from ..config.target_info import AbstractProject, CrossCompileTarget  # no-combine
+    from ..config.target_info import CrossCompileTarget  # no-combine
+    from ..projects.simple_project import SimpleProject  # no-combine
     from ..utils import ConfigBase  # no-combine
 
     ConfigTy = typing.TypeVar("ConfigTy", bound=ConfigBase)  # no-combine
-    ProjectTy = typing.TypeVar("ProjectTy", bound=AbstractProject)  # no-combine
+    ProjectTy = typing.TypeVar("ProjectTy", bound=SimpleProject)  # no-combine
 
 
 class ComputedDefaultValue(typing.Generic[T]):

@@ -71,7 +71,6 @@ from ..config.chericonfig import (
 )
 from ..config.computed_default_value import ComputedDefaultValue
 from ..config.target_info import (
-    AbstractProject,
     AutoVarInit,
     BasicCompilationTargets,
     CPUArchitecture,
@@ -470,11 +469,11 @@ class Project(SimpleProject):
         return self.config.generate_cmakelists
 
     @classmethod
-    def get_source_dir(cls, caller: AbstractProject, cross_target: "Optional[CrossCompileTarget]" = None) -> Path:
+    def get_source_dir(cls, caller: SimpleProject, cross_target: "Optional[CrossCompileTarget]" = None) -> Path:
         return cls._get_instance_no_setup(caller, cross_target).source_dir
 
     @classmethod
-    def get_build_dir(cls, caller: AbstractProject, cross_target: "Optional[CrossCompileTarget]" = None) -> Path:
+    def get_build_dir(cls, caller: SimpleProject, cross_target: "Optional[CrossCompileTarget]" = None) -> Path:
         return cls._get_instance_no_setup(caller, cross_target).build_dir
 
     @property
@@ -483,7 +482,7 @@ class Project(SimpleProject):
         return self._initial_build_dir
 
     @classmethod
-    def get_install_dir(cls, caller: AbstractProject, cross_target: "Optional[CrossCompileTarget]" = None) -> Path:
+    def get_install_dir(cls, caller: SimpleProject, cross_target: "Optional[CrossCompileTarget]" = None) -> Path:
         return cls._get_instance_no_setup(caller, cross_target).real_install_root_dir
 
     def build_dir_for_target(self, target: CrossCompileTarget) -> Path:
@@ -1180,7 +1179,7 @@ class Project(SimpleProject):
     def rootfs_dir(self) -> Path:
         xtarget = self.crosscompile_target.get_rootfs_target()
         # noinspection PyProtectedMember
-        rootfs_cls: type[AbstractProject] = self.target_info._get_rootfs_class(xtarget)
+        rootfs_cls: type[SimpleProject] = self.target_info._get_rootfs_class(xtarget)
         assert rootfs_cls.is_rootfs_target
         return rootfs_cls.get_install_dir(self, xtarget)
 

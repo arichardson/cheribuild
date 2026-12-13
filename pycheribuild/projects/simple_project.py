@@ -37,28 +37,30 @@ import sys
 import threading
 import time
 import typing
-from abc import ABC
+from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from enum import Enum
 from pathlib import Path
 from types import MappingProxyType
-from typing import Callable, Optional, TypeVar, Union, final
+from typing import Callable, ClassVar, Optional, TypeVar, Union, final
 
 from ..config.chericonfig import CheriConfig, MipsFloatAbi, RiscvFloatAbi
 from ..config.computed_default_value import ComputedDefaultValue
 from ..config.config_loader_base import ConfigLoaderBase, ConfigOptionBase
 from ..config.target_info import (
-    AbstractProject,
     AutoVarInit,
     BasicCompilationTargets,
     CPUArchitecture,
     CrossCompileTarget,
     TargetInfo,
 )
+from ..filesystemutils import FileSystemUtils
 from ..processutils import (
+    CompilerInfo,
     cached_get_homebrew_prefix,
     check_call_handle_noexec,
     commandline_to_str,
+    get_compiler_info,
     keep_terminal_sane,
     popen_handle_noexec,
     print_command,
@@ -74,6 +76,7 @@ from ..utils import (
     query_yes_no,
     replace_one,
     status_update,
+    warning_message,
 )
 
 __all__ = [
@@ -390,12 +393,34 @@ class ListConfigOption(PerProjectConfigOption[list[T]], typing.Generic[T]):
 _clear_line_sequence: bytes = b"\x1b[2K\r" if sys.stdout.isatty() else b"\n"
 
 
-class SimpleProject(AbstractProject, ABC):
+class SimpleProject(FileSystemUtils, ABC):
     _config_loader: ConfigLoaderBase
     # Subclasses will automatically have a target based on their name generated unless they add this:
     do_not_add_to_targets: bool = True
 
+    # The architecture to build for the unsuffixed target name (defaults to supported_architectures[0] if no match)
+    _default_architecture: "Optional[CrossCompileTarget]" = None
+    _needs_sysroot: "ClassVar[Optional[bool]]" = None
+    is_rootfs_target: typing.ClassVar[bool] = False  # Whether this project installation directory is a rootfs dir
+
+    # Real value is only set for Project subclasses, since SimpleProject subclasses should not
+    # include C/C++ compilation (there is no source+build dir)
+    auto_var_init = AutoVarInit.NONE  # Needed for essential_compiler_flags
+    config: CheriConfig  # pyrefly: ignore[bad-override]
+    crosscompile_target: CrossCompileTarget
+    target_info: TargetInfo
     target: str = ""
+
+    _setup_called: bool
+    _setup_late_called: bool
+    _system_deps_checked: bool
+    # Old names in the config file (per-architecture) for backwards compat
+    _config_file_aliases: "tuple[str, ...]" = tuple()
+
+    # Allow overrides for libc++/llvm-test-suite
+    custom_c_preprocessor: Optional[Path] = None
+    custom_c_compiler: Optional[Path] = None
+    custom_cxx_compiler: Optional[Path] = None
     # The source dir/build dir names will be inferred from the target name unless default_directory_basename is set.
     # Note that this is not inherited by default unless you set inherit_default_directory_basename (which itself is
     # inherited as normal, so can be set in a base class).
@@ -451,6 +476,69 @@ class SimpleProject(AbstractProject, ABC):
         return cls.default_architecture()
 
     is_toolchain_target: typing.ClassVar[bool] = False
+
+    def get_compiler_info(self, compiler: Path) -> CompilerInfo:
+        return get_compiler_info(compiler, config=self.config)
+
+    def info(self, *args, **kwargs) -> None:
+        if not self.config.quiet:
+            status_update(*args, **kwargs)
+
+    def needs_sysroot(self) -> bool:
+        # All cross-compiled projects need a sysroot (but generally not native ones)
+        if self._needs_sysroot is not None:
+            return self._needs_sysroot
+        return not self.crosscompile_target.is_native()
+
+    @typing.final
+    @classmethod
+    def default_architecture(cls) -> "Optional[CrossCompileTarget]":
+        return cls._default_architecture
+
+    @staticmethod
+    def warning(*args, **kwargs) -> None:
+        warning_message(*args, **kwargs)
+
+    def fatal(self, *args, sep=" ", fixit_hint=None, fatal_when_pretending=False) -> None:
+        fatal_error(
+            *args,
+            sep=sep,
+            fixit_hint=fixit_hint,
+            fatal_when_pretending=fatal_when_pretending,
+            pretend=self.config.pretend,
+        )
+
+    def setup(self) -> None:
+        """
+        Class setup that is run just before process()/run_tests/run_benchmarks. This ensures that all dependent targets
+        have been built before and therefore querying e.g. the target compiler will work correctly.
+        """
+        assert not self._setup_called, "Should only be called once"
+        assert not self._setup_late_called, "Should only be called once"
+        self._setup_called = True
+
+    def setup_late(self) -> None:
+        """
+        Like setup(), but called after setup() has been executed for all child classes.
+        This can be used for example when adding configure arguments that depend on state modifications in setup().
+        """
+        assert not self._setup_late_called, "Should only be called once"
+        self._setup_late_called = True
+
+    @classmethod
+    def get_install_dir(cls, caller: "SimpleProject", cross_target: "Optional[CrossCompileTarget]" = None) -> Path:
+        raise NotImplementedError()
+
+    @abstractmethod
+    def process(self) -> None: ...
+
+    def run_tests(self) -> None:
+        # For the --test option
+        status_update("No tests defined for target", self.target)
+
+    def run_benchmarks(self) -> None:
+        # For the --benchmark option
+        status_update("No benchmarks defined for target", self.target)
 
     def all_dependency_names(self, config: CheriConfig) -> "list[str]":
         assert self.crosscompile_target is not None
@@ -612,7 +700,6 @@ class SimpleProject(AbstractProject, ABC):
                 continue  # don't add recursive dependencies for e.g. "build-and-run"
             # now recursively add the other deps:
             dep_project = target._get_or_create_project_no_setup(None, config, caller=None)
-            assert isinstance(dep_project, SimpleProject)
             recursive_deps = dep_project._recursive_dependencies_impl(
                 config,
                 include_dependencies=include_dependencies,
@@ -642,7 +729,7 @@ class SimpleProject(AbstractProject, ABC):
     @classmethod
     def get_instance(
         cls,
-        caller: "Optional[AbstractProject]",
+        caller: "Optional[SimpleProject]",
         config: "Optional[CheriConfig]" = None,
         cross_target: Optional[CrossCompileTarget] = None,
     ) -> "typing.Self":
@@ -659,22 +746,22 @@ class SimpleProject(AbstractProject, ABC):
 
     @classmethod
     def _get_instance_no_setup(
-        cls, caller: AbstractProject, cross_target: Optional[CrossCompileTarget] = None
+        cls, caller: "SimpleProject", cross_target: Optional[CrossCompileTarget] = None
     ) -> "typing.Self":
         if cross_target is None:
             cross_target = caller.crosscompile_target
         target = target_manager.get_target(cls.target, required_arch=cross_target, config=caller.config, caller=caller)
         # noinspection PyProtectedMember
         result = target._get_or_create_project_no_setup(cross_target, caller.config, caller=caller)
-        assert isinstance(result, SimpleProject)
-        return typing.cast("typing.Self", result)
+        assert isinstance(result, cls)
+        return result
 
     @staticmethod
     def get_instance_for_target_name(
         target_name: str,
         cross_target: CrossCompileTarget,
         config: CheriConfig,
-        caller: "Optional[AbstractProject]" = None,
+        caller: "Optional[SimpleProject]" = None,
     ) -> "SimpleProject":
         if caller is not None:
             assert caller._init_called, "Cannot call this inside __init__()"
@@ -683,7 +770,6 @@ class SimpleProject(AbstractProject, ABC):
             target_name, required_arch=cross_target, config=config, caller="<unknown>" if caller is None else caller
         )
         result = target.get_or_create_project(cross_target, config, caller=caller)
-        assert isinstance(result, SimpleProject)
         found_target = result.crosscompile_target
         assert found_target is cross_target, (
             f"Didn't find right instance of {target_name}: {found_target} vs {cross_target}, caller was {caller!r}"
@@ -695,7 +781,7 @@ class SimpleProject(AbstractProject, ABC):
         cls,
         cross_target: CrossCompileTarget,
         config: CheriConfig,
-        caller: "Optional[AbstractProject]" = None,
+        caller: "Optional[SimpleProject]" = None,
     ) -> "typing.Self":
         return typing.cast("typing.Self", cls.get_instance_for_target_name(cls.target, cross_target, config, caller))
 
@@ -1020,7 +1106,11 @@ class SimpleProject(AbstractProject, ABC):
 
     def __init__(self, config: CheriConfig, *, crosscompile_target: CrossCompileTarget) -> None:
         assert crosscompile_target is not None, "crosscompile_target must not be None: " + repr(self)
-        super().__init__(config, crosscompile_target=crosscompile_target)
+        super().__init__(config)
+        self.crosscompile_target = crosscompile_target
+        self._init_called = False
+        self._setup_called = False
+        self._setup_late_called = False
         if "target" not in self.__dict__ and crosscompile_target in self.supported_architectures():
             self.target = self.get_target_name(crosscompile_target)
         self.target_info = crosscompile_target.create_target_info(self)

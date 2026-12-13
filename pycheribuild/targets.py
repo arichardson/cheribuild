@@ -38,7 +38,7 @@ from typing import Callable, Optional, Union, final
 
 from .config.chericonfig import CheriConfig
 from .config.config_loader_base import ConfigLoaderBase
-from .config.target_info import AbstractProject, CrossCompileTarget
+from .config.target_info import CrossCompileTarget
 from .processutils import set_env
 from .utils import (
     AnsiColour,
@@ -50,12 +50,15 @@ from .utils import (
     warning_message,
 )
 
+if typing.TYPE_CHECKING:  # no-combine
+    from .projects.simple_project import SimpleProject  # no-combine
+
 
 class TargetBase(abc.ABC):
     def __init__(
         self,
         name: str,
-        _project_class: "type[AbstractProject]",
+        _project_class: "type[SimpleProject]",
         *,
         config_file_aliases: "tuple[str, ...]" = (),
     ):
@@ -64,7 +67,7 @@ class TargetBase(abc.ABC):
         self._config_file_aliases: tuple[str, ...] = config_file_aliases
 
     @property
-    def project_class(self) -> "type[AbstractProject]":
+    def project_class(self) -> "type[SimpleProject]":
         return self._project_class
 
     @property
@@ -76,18 +79,18 @@ class TargetBase(abc.ABC):
 
     @abc.abstractmethod
     def get_real_target(
-        self, cross_target: Optional[CrossCompileTarget], config, caller: "Union[AbstractProject, str]" = "<unknown>"
+        self, cross_target: Optional[CrossCompileTarget], config, caller: "Union[SimpleProject, str]" = "<unknown>"
     ) -> "Target": ...
 
     @abc.abstractmethod
     def _get_or_create_project_no_setup(
-        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[AbstractProject]"
-    ) -> "AbstractProject": ...
+        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[SimpleProject]"
+    ) -> "SimpleProject": ...
 
     @abc.abstractmethod
     def get_or_create_project(
-        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[AbstractProject]"
-    ) -> "AbstractProject": ...
+        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[SimpleProject]"
+    ) -> "SimpleProject": ...
 
     @abc.abstractmethod
     def get_dependencies(self, config: CheriConfig) -> "list[Target]": ...
@@ -145,14 +148,14 @@ class Target(TargetBase):
     def __init__(
         self,
         name: str,
-        _project_class: "type[AbstractProject]",
+        _project_class: "type[SimpleProject]",
         target_arch: CrossCompileTarget,
         *,
         config_file_aliases: "tuple[str, ...]" = (),
     ):
         super().__init__(name, _project_class, config_file_aliases=config_file_aliases)
         self.target_arch = target_arch
-        self.__project: Optional[AbstractProject] = None
+        self.__project: Optional[SimpleProject] = None
         self._completed = False
         self._tests_have_run = False
         self._benchmarks_have_run = False
@@ -163,13 +166,13 @@ class Target(TargetBase):
         return self.target_arch
 
     def get_real_target(
-        self, cross_target: Optional[CrossCompileTarget], config, caller: "Union[AbstractProject, str]" = "<unknown>"
+        self, cross_target: Optional[CrossCompileTarget], config, caller: "Union[SimpleProject, str]" = "<unknown>"
     ) -> "Target":
         return self
 
     def _get_or_create_project_no_setup(
-        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[AbstractProject]"
-    ) -> "AbstractProject":
+        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[SimpleProject]"
+    ) -> "SimpleProject":
         # Note: MultiArchTargetAlias uses cross_target to select the right project (e.g. libcxxrt-native needs
         # libunwind-native path)
         if self.__project is None:
@@ -180,8 +183,8 @@ class Target(TargetBase):
     # noinspection PyProtectedMember
     @final
     def get_or_create_project(
-        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[AbstractProject]"
-    ) -> "AbstractProject":
+        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[SimpleProject]"
+    ) -> "SimpleProject":
         if caller is not None:
             assert caller._init_called, "Cannot call this inside __init__()"
         project = self._get_or_create_project_no_setup(cross_target, config, caller)
@@ -209,7 +212,7 @@ class Target(TargetBase):
             raise ValueError("cached_full_dependencies called before value was cached")
         return self.__project.cached_full_dependencies()
 
-    def _check_system_deps(self, config: CheriConfig, project: "AbstractProject"):
+    def _check_system_deps(self, config: CheriConfig, project: "SimpleProject"):
         if project._system_deps_checked:
             return
         with set_env(PATH=config.dollar_path_with_other_tools, config=config):
@@ -224,7 +227,7 @@ class Target(TargetBase):
         self._check_system_deps(config, self._get_or_create_project_no_setup(None, config, None))
 
     @final
-    def create_project(self, config: CheriConfig) -> "AbstractProject":
+    def create_project(self, config: CheriConfig) -> "SimpleProject":
         assert not self._creating_project
         if self.instantiating_targets_should_warn:
             raise RuntimeError(coloured(AnsiColour.magenta, "Instantiating target", self.name, "before run()!"))
@@ -233,11 +236,11 @@ class Target(TargetBase):
         result._init_called = True
         return result
 
-    def _create_project(self, config: CheriConfig) -> "AbstractProject":
+    def _create_project(self, config: CheriConfig) -> "SimpleProject":
         return self.project_class(config, crosscompile_target=self.xtarget)
 
     # noinspection PyProtectedMember
-    def _do_run(self, config, msg: str, func: "Callable[[AbstractProject], typing.Any]"):
+    def _do_run(self, config, msg: str, func: "Callable[[SimpleProject], typing.Any]"):
         assert self.__project is not None, "Should have been initialized in check_system_deps()"
         # noinspection PyProtectedMember
         self.cache_dependencies(config)
@@ -289,12 +292,12 @@ class Target(TargetBase):
 
 class _TargetAliasBase(TargetBase, metaclass=abc.ABCMeta):
     def _get_or_create_project_no_setup(
-        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[AbstractProject]"
-    ) -> "AbstractProject":
+        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[SimpleProject]"
+    ) -> "SimpleProject":
         if caller is not None:
             # noinspection PyProtectedMember
             assert caller._init_called, "Cannot call this inside __init__()"
-        caller_arg: Union[AbstractProject, str] = "<unknown>" if caller is None else caller
+        caller_arg: Union[SimpleProject, str] = "<unknown>" if caller is None else caller
         tgt = self.get_real_target(cross_target, config, caller=caller_arg)
         # Update the cross target
         cross_target = tgt.xtarget
@@ -303,9 +306,9 @@ class _TargetAliasBase(TargetBase, metaclass=abc.ABCMeta):
 
     @final
     def get_or_create_project(
-        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[AbstractProject]"
-    ) -> "AbstractProject":
-        caller_arg: Union[AbstractProject, str] = "<unknown>" if caller is None else caller
+        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[SimpleProject]"
+    ) -> "SimpleProject":
+        caller_arg: Union[SimpleProject, str] = "<unknown>" if caller is None else caller
         return self.get_real_target(cross_target, config, caller=caller_arg).get_or_create_project(
             cross_target, config, caller
         )
@@ -353,7 +356,7 @@ class MultiArchTargetAlias(_TargetAliasBase):
         return cross_target
 
     def get_real_target(
-        self, cross_target: "Optional[CrossCompileTarget]", config, caller: "Union[AbstractProject, str]" = "<unknown>"
+        self, cross_target: "Optional[CrossCompileTarget]", config, caller: "Union[SimpleProject, str]" = "<unknown>"
     ) -> Target:
         assert self.derived_targets, "derived targets must not be empty"
         if cross_target is None:
@@ -387,7 +390,7 @@ class SimpleTargetAlias(_TargetAliasBase):
         return self._real_target.xtarget
 
     def get_real_target(
-        self, cross_target: Optional[CrossCompileTarget], config, caller: "Union[AbstractProject, str]" = "<unknown>"
+        self, cross_target: Optional[CrossCompileTarget], config, caller: "Union[SimpleProject, str]" = "<unknown>"
     ) -> Target:
         return self._real_target
 
@@ -400,7 +403,7 @@ class DeprecatedTargetAlias(SimpleTargetAlias):
         self,
         cross_target: Optional[CrossCompileTarget],
         config: "CheriConfig",
-        caller: "Union[AbstractProject, str]" = "<unknown>",
+        caller: "Union[SimpleProject, str]" = "<unknown>",
     ) -> Target:
         warning_message(
             "Using deprecated target ",
@@ -516,7 +519,7 @@ class TargetManager:
         required_arch: Optional[CrossCompileTarget] = None,
         arch_for_unqualified_targets: Optional[CrossCompileTarget] = None,
         config: CheriConfig,
-        caller: "Union[AbstractProject, str]",
+        caller: "Union[SimpleProject, str]",
     ) -> TargetBase:
         target = self.get_target_raw(name)
         # print("get_target", name, arch, end="")

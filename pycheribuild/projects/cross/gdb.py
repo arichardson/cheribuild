@@ -46,7 +46,7 @@ from .crosscompileproject import (
 from .gmp import BuildGmp
 from .mpfr import BuildMpfr
 from ..project import ComputedDefaultValue
-from ...config.target_info import AbstractProject
+from ..simple_project import SimpleProject
 from ...utils import OSInfo
 
 
@@ -398,7 +398,7 @@ def get_build_gdb_class(target: CrossCompileTarget, config: CheriConfig) -> "typ
         return BuildGDB
 
 
-def get_native_gdb_binary_to_debug_target(target: CrossCompileTarget, caller: AbstractProject) -> Path:
+def get_native_gdb_binary_to_debug_target(target: CrossCompileTarget, caller: SimpleProject) -> Path:
     real_cls = get_build_gdb_class(target, caller.config)
     if target.is_experimental_cheri093_std():
         prefix = CompilationTargets.NATIVE_NON_PURECAP

@@ -45,7 +45,6 @@ from .chericonfig import CheriConfig, RiscvCheriISA
 from .config_loader_base import ConfigLoaderBase, ConfigOptionBase
 from .target_info import (
     AArch64FloatSimdOptions,
-    AbstractProject,
     AutoVarInit,
     BasicCompilationTargets,
     CompilerType,
@@ -503,7 +502,7 @@ class FreeBSDTargetInfo(_ClangBasedTargetInfo):
             return SimpleProject.get_class_for_target_name("freebsd-universe", xtarget)
         return self._get_rootfs_class(xtarget)
 
-    def _get_run_project(self, xtarget: "CrossCompileTarget", caller: AbstractProject) -> LaunchFreeBSDInterface:
+    def _get_run_project(self, xtarget: "CrossCompileTarget", caller: SimpleProject) -> LaunchFreeBSDInterface:
         result = SimpleProject.get_instance_for_target_name("run-freebsd", xtarget, caller.config, caller)
         return typing.cast(LaunchFreeBSDInterface, result)
 
@@ -527,8 +526,6 @@ class FreeBSDTargetInfo(_ClangBasedTargetInfo):
                 self.project.info("Using override for", self.project.target, arg + ":", result)
             return result is not None
 
-        if typing.TYPE_CHECKING:
-            assert isinstance(self.project, SimpleProject)
         # mount_sysroot may be needed for projects such as QtWebkit where the minimal image doesn't contain all the
         # necessary libraries
         xtarget = self.target
@@ -680,7 +677,7 @@ class FreeBSDWithDefaultOptionsTargetInfo(FreeBSDTargetInfo):
     def base_sysroot_targets(cls, target: "CrossCompileTarget", config: "CheriConfig") -> "list[str]":
         return ["freebsd-with-default-options"]
 
-    def _get_run_project(self, xtarget: "CrossCompileTarget", caller: AbstractProject) -> LaunchFreeBSDInterface:
+    def _get_run_project(self, xtarget: "CrossCompileTarget", caller: SimpleProject) -> LaunchFreeBSDInterface:
         result = SimpleProject.get_instance_for_target_name(
             "run-freebsd-with-default-options", xtarget, caller.config, caller
         )
@@ -693,7 +690,7 @@ class CheriBSDTargetInfo(FreeBSDTargetInfo):
     FREEBSD_VERSION: int = 13
     uses_upstream_llvm = False
 
-    def _get_run_project(self, xtarget: "CrossCompileTarget", caller: AbstractProject) -> LaunchFreeBSDInterface:
+    def _get_run_project(self, xtarget: "CrossCompileTarget", caller: SimpleProject) -> LaunchFreeBSDInterface:
         result = SimpleProject.get_instance_for_target_name("run", xtarget, caller.config, caller)
         return typing.cast(LaunchFreeBSDInterface, result)
 

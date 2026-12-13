@@ -31,23 +31,22 @@ import functools
 import platform
 import re
 import typing
-from abc import ABC, ABCMeta, abstractmethod
+from abc import ABC, abstractmethod
 from enum import Enum
 from functools import cached_property
 from pathlib import Path
-from typing import ClassVar, Optional, final
+from typing import Optional, final
 
 from .chericonfig import AArch64FloatSimdOptions, CheriConfig, MipsFloatAbi, RiscvCheriISA, RiscvFloatAbi
-from ..filesystemutils import FileSystemUtils
-from ..processutils import CompilerInfo, cached_get_homebrew_prefix, get_compiler_info
-from ..utils import OSInfo, fatal_error, status_update, warning_message
+from ..processutils import cached_get_homebrew_prefix
+from ..utils import OSInfo, warning_message
 
 if typing.TYPE_CHECKING:  # no-combine
     from ..projects.project import Project  # no-combine
+    from ..projects.simple_project import SimpleProject  # no-combine
 
 __all__ = [
     "AArch64FloatSimdOptions",
-    "AbstractProject",
     "AutoVarInit",
     "BasicCompilationTargets",
     "CPUArchitecture",
@@ -167,144 +166,7 @@ class DefaultInstallDir(Enum):
 _INVALID_INSTALL_DIR: Path = Path("/this/dir/should/be/overwritten/and/not/used/!!!!")
 _DO_NOT_INSTALL_PATH: Path = Path("/this/project/should/not/be/installed!!!!")
 
-
-class AbstractProject(FileSystemUtils, metaclass=ABCMeta):
-    """A base class for (Simple)Project that exposes only the fields/methods needed in target_info."""
-
-    # The architecture to build for the unsuffixed target name (defaults to supported_architectures[0] if no match)
-    _default_architecture: "Optional[CrossCompileTarget]" = None
-    _needs_sysroot: "ClassVar[Optional[bool]]" = None
-    is_rootfs_target: typing.ClassVar[bool] = False  # Whether this project installation directory is a rootfs dir
-    is_sdk_target: bool = False  # for --skip-sdk
-    is_toolchain_target: typing.ClassVar[bool] = False
-
-    # Real value is only set for Project subclasses, since SimpleProject subclasses should not
-    # include C/C++ compilation (there is no source+build dir)
-    auto_var_init = AutoVarInit.NONE  # Needed for essential_compiler_flags
-    config: CheriConfig  # pyrefly: ignore[bad-override]
-    crosscompile_target: "CrossCompileTarget"
-    target_info: "TargetInfo"
-    target: str = ""
-
-    _setup_called: bool
-    _setup_late_called: bool
-    _system_deps_checked: bool
-    # Old names in the config file (per-architecture) for backwards compat
-    _config_file_aliases: "tuple[str, ...]" = tuple()
-
-    # Allow overrides for libc++/llvm-test-suite
-    custom_c_preprocessor: Optional[Path] = None
-    custom_c_compiler: Optional[Path] = None
-    custom_cxx_compiler: Optional[Path] = None
-
-    def __init__(self, config: CheriConfig, *, crosscompile_target: "CrossCompileTarget") -> None:
-        super().__init__(config)
-        self.crosscompile_target = crosscompile_target
-        self._init_called = False
-        self._setup_called = False
-        self._setup_late_called = False
-
-    @abstractmethod
-    def uses_softfloat_by_default(self) -> bool: ...
-
-    def get_compiler_info(self, compiler: Path) -> CompilerInfo:
-        return get_compiler_info(compiler, config=self.config)
-
-    def info(self, *args, **kwargs) -> None:
-        # TODO: move all those methods here
-        if not self.config.quiet:
-            status_update(*args, **kwargs)
-
-    def needs_sysroot(self) -> bool:
-        # All cross-compiled projects need a sysroot (but generally not native ones)
-        if self._needs_sysroot is not None:
-            return self._needs_sysroot
-        return not self.crosscompile_target.is_native()
-
-    @typing.final
-    @classmethod
-    def default_architecture(cls) -> "Optional[CrossCompileTarget]":
-        return cls._default_architecture
-
-    @staticmethod
-    def warning(*args, **kwargs) -> None:
-        warning_message(*args, **kwargs)
-
-    def fatal(self, *args, sep=" ", fixit_hint=None, fatal_when_pretending=False) -> None:
-        fatal_error(
-            *args,
-            sep=sep,
-            fixit_hint=fixit_hint,
-            fatal_when_pretending=fatal_when_pretending,
-            pretend=self.config.pretend,
-        )
-
-    def setup(self) -> None:
-        """
-        Class setup that is run just before process()/run_tests/run_benchmarks. This ensures that all dependent targets
-        have been built before and therefore querying e.g. the target compiler will work correctly.
-        """
-        assert not self._setup_called, "Should only be called once"
-        assert not self._setup_late_called, "Should only be called once"
-        self._setup_called = True
-
-    def setup_late(self) -> None:
-        """
-        Like setup(), but called after setup() has been executed for all child classes.
-        This can be used for example when adding configure arguments that depend on state modifications in setup().
-        """
-        assert not self._setup_late_called, "Should only be called once"
-        self._setup_late_called = True
-
-    @classmethod
-    @abstractmethod
-    def get_instance(
-        cls,
-        caller: "Optional[AbstractProject]",
-        config: "Optional[CheriConfig]" = None,
-        cross_target: "Optional[CrossCompileTarget]" = None,
-    ) -> "typing.Self": ...
-
-    @classmethod
-    def get_install_dir(cls, caller: "AbstractProject", cross_target: "Optional[CrossCompileTarget]" = None) -> Path:
-        raise NotImplementedError()
-
-    @classmethod
-    @abstractmethod
-    def get_target_name(cls, arch: "Optional[CrossCompileTarget]" = None) -> str: ...
-
-    @abstractmethod
-    def recursive_dependencies(self, config: CheriConfig) -> list: ...
-
-    @abstractmethod
-    def cached_full_dependencies(self) -> list: ...
-
-    @abstractmethod
-    def all_dependency_names(self, config: CheriConfig) -> "list[str]": ...
-
-    @abstractmethod
-    def _cache_full_dependencies(self, config, *, allow_already_cached=False) -> None: ...
-
-    @classmethod
-    @abstractmethod
-    def setup_config_options(cls, xtarget: "CrossCompileTarget") -> None: ...
-
-    @abstractmethod
-    def check_system_dependencies(self) -> None: ...
-
-    @abstractmethod
-    def process(self) -> None: ...
-
-    def run_tests(self) -> None:
-        # For the --test option
-        status_update("No tests defined for target", self.target)
-
-    def run_benchmarks(self) -> None:
-        # For the --benchmark option
-        status_update("No benchmarks defined for target", self.target)
-
-
-_AnyProject = typing.TypeVar("_AnyProject", bound=AbstractProject)
+_AnyProject = typing.TypeVar("_AnyProject", bound="SimpleProject")
 
 
 class TargetInfo(ABC):
@@ -312,7 +174,7 @@ class TargetInfo(ABC):
     # os_prefix defaults to shortname.lower() if not set
     os_prefix: Optional[str] = None
 
-    def __init__(self, target: "CrossCompileTarget", project: AbstractProject) -> None:
+    def __init__(self, target: "CrossCompileTarget", project: "SimpleProject") -> None:
         self.target = target
         self.project = project
 
@@ -562,7 +424,7 @@ class TargetInfo(ABC):
 
     @final
     def get_rootfs_project(
-        self, *, t: "type[_AnyProject]", caller: AbstractProject, xtarget: "Optional[CrossCompileTarget]" = None
+        self, *, t: "type[_AnyProject]", caller: "SimpleProject", xtarget: "Optional[CrossCompileTarget]" = None
     ) -> _AnyProject:
         if xtarget is None:
             xtarget = self.target
@@ -571,7 +433,7 @@ class TargetInfo(ABC):
         assert issubclass(result, t)
         return result.get_instance(caller=caller, cross_target=xtarget, config=self.config)
 
-    def _get_rootfs_class(self, xtarget: "CrossCompileTarget") -> "type[AbstractProject]":
+    def _get_rootfs_class(self, xtarget: "CrossCompileTarget") -> "type[SimpleProject]":
         raise LookupError("Should not be called for " + self.project.target)
 
     @classmethod
@@ -1039,7 +901,7 @@ class CrossCompileTarget:
                 other_target._set_for(self, also_set_other=False)
             other_target._set_from(self)
 
-    def create_target_info(self, project: AbstractProject) -> TargetInfo:
+    def create_target_info(self, project: "SimpleProject") -> TargetInfo:
         return self.target_info_cls(self, project)
 
     def build_suffix(self, config: CheriConfig, *, include_os: bool) -> str:
