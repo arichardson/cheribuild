@@ -91,8 +91,8 @@ class CrossCompileMixin(_CrossCompileMixinBase):
     # only the subclasses generated in the ProjectSubclassDefinitionHook can have __init__ called
     _should_not_be_instantiated = True
     # Add a (mostly) reasonable default for installation directories:
-    native_install_dir = DefaultInstallDir.ROOTFS_LOCALBASE
-    cross_install_dir = DefaultInstallDir.ROOTFS_LOCALBASE
+    native_install_dir: "typing.Optional[DefaultInstallDir]" = DefaultInstallDir.ROOTFS_LOCALBASE
+    cross_install_dir: "typing.Optional[DefaultInstallDir]" = DefaultInstallDir.ROOTFS_LOCALBASE
 
 
 # noinspection PyAbstractClass

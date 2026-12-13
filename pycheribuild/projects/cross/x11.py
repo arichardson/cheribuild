@@ -28,6 +28,7 @@
 import os
 import shutil
 import subprocess
+import typing
 from pathlib import Path
 
 from .crosscompileproject import CrossCompileAutotoolsProject, CrossCompileCMakeProject, CrossCompileMesonProject
@@ -38,8 +39,13 @@ from ...config.compilation_targets import CompilationTargets
 from ...processutils import DoNotQuoteStr, get_program_version
 from ...utils import OSInfo
 
+if typing.TYPE_CHECKING:
+    _MixinBase = Project
+else:
+    _MixinBase = object
 
-class X11Mixin:
+
+class X11Mixin(_MixinBase):
     do_not_add_to_targets = True
     default_build_type = BuildType.RELWITHDEBINFO
     # Don't override the native installation, only use it when paths are explicitly added
@@ -47,7 +53,6 @@ class X11Mixin:
     _supported_architectures = CompilationTargets.ALL_FREEBSD_AND_CHERIBSD_TARGETS + CompilationTargets.ALL_NATIVE
 
     def setup(self):
-        # noinspection PyUnresolvedReferences
         super().setup()
         assert isinstance(self, Project)
         # The build systems does not seem to add the fontconfig dependency

@@ -112,8 +112,15 @@ class BuildAllianceLinuxMuslc(BuildMuslc):
         super().setup()
 
 
-class InstallMuslcHeadersMixin:
-    dependencies = ()
+if typing.TYPE_CHECKING:
+    _MixinBase = BuildMuslc
+else:
+    _MixinBase = object
+
+
+class InstallMuslcHeadersMixin(_MixinBase):
+    def dependencies(self, config) -> "tuple[str, ...]":
+        return tuple()
 
     def compile(self, **kwargs):
         pass

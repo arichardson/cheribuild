@@ -709,9 +709,15 @@ class _BuildLlvmRuntimes(CrossCompileCMakeProject):
             self.run_cmd("cmake", "--build", self.build_dir, "--verbose", "--target", "check-runtimes")
 
 
-class _HostCompilerMixin(_BuildLlvmRuntimes if typing.TYPE_CHECKING else object):
+if typing.TYPE_CHECKING:
+    _LlvmRuntimesMixinBase = _BuildLlvmRuntimes
+else:
+    _LlvmRuntimesMixinBase = object
+
+
+class _HostCompilerMixin(_LlvmRuntimesMixinBase):
     _supported_architectures = CompilationTargets.ALL_NATIVE
-    _default_architecture = CompilationTargets.NATIVE
+    _default_architecture: Optional[CrossCompileTarget] = CompilationTargets.NATIVE
 
     @property
     def custom_c_preprocessor(self):
@@ -735,7 +741,7 @@ class _HostCompilerMixin(_BuildLlvmRuntimes if typing.TYPE_CHECKING else object)
         self.add_cmake_options(CMAKE_DISABLE_FIND_PACKAGE_LLVM=True, CMAKE_DISABLE_FIND_PACKAGE_Clang=True)
 
 
-class _UpstreamLLVMMixin(_BuildLlvmRuntimes if typing.TYPE_CHECKING else object):
+class _UpstreamLLVMMixin(_LlvmRuntimesMixinBase):
     llvm_project: "typing.ClassVar[type[BuildLLVMMonoRepoBase]]" = BuildUpstreamLLVM
     _supported_architectures = (
         CompilationTargets.ALL_NATIVE

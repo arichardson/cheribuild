@@ -521,7 +521,13 @@ def run_command(
             return CompletedProcess(process.args, retcode, stdout, stderr)
 
 
-class DoNotQuoteStr(str if typing.TYPE_CHECKING else object):
+if typing.TYPE_CHECKING:
+    _DoNotQuoteStrBase = str
+else:
+    _DoNotQuoteStrBase = object
+
+
+class DoNotQuoteStr(_DoNotQuoteStrBase):
     def __init__(self, s: str) -> None:
         self.s = s
 

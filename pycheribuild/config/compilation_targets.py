@@ -64,8 +64,16 @@ from ..utils import OSInfo, is_jenkins_build, warning_message
 if typing.TYPE_CHECKING:
     from ..projects.run_qemu import ChosenQEMU
 
+    # Provide SimpleProject attributes to type checkers without altering runtime MRO.
+    _InterfaceBase = SimpleProject
+else:
+    _InterfaceBase = object
 
-class BuildLLVMInterface(SimpleProject if typing.TYPE_CHECKING else object):
+
+class BuildLLVMInterface(_InterfaceBase):
+    build_dir: Path
+    install_dir: Path
+
     @classmethod
     def get_native_install_path(cls, config: CheriConfig) -> Path:
         # This returns the path where the installed compiler is expected to be
@@ -73,7 +81,7 @@ class BuildLLVMInterface(SimpleProject if typing.TYPE_CHECKING else object):
         raise NotImplementedError()
 
 
-class LaunchFreeBSDInterface:
+class LaunchFreeBSDInterface(_InterfaceBase):
     current_kernel: Optional[Path]
     disk_image: Optional[Path]
     kernel_project: Optional[SimpleProject]
