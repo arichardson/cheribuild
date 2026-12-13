@@ -37,7 +37,7 @@ import sys
 import threading
 import time
 import typing
-from abc import ABC, ABCMeta
+from abc import ABC
 from collections.abc import Sequence
 from enum import Enum
 from pathlib import Path
@@ -89,7 +89,6 @@ __all__ = [
     "OptionalStringConfigOption",
     "PathConfigOption",
     "SimpleProject",
-    "SimpleProjectBase",
     "StringConfigOption",
     "TargetAlias",
     "TargetAliasWithDependencies",
@@ -138,14 +137,14 @@ class PerProjectConfigOption(typing.Generic[T]):
         self._disabled_default = disabled_default
         self._help = help
         self._kind = kind
-        self.extra_condition: Optional[Callable[[type[SimpleProjectBase], CrossCompileTarget], bool]] = kwargs.pop(
+        self.extra_condition: Optional[Callable[[type[SimpleProject], CrossCompileTarget], bool]] = kwargs.pop(
             "extra_condition", None
         )
         self.only_add_for_targets: Optional[tuple[CrossCompileTarget, ...]] = kwargs.pop("only_add_for_targets", None)
         self._allow_unknown_targets: bool = kwargs.pop("_allow_unknown_targets", False)
         self._kwargs = kwargs
 
-    def _check_extra_condition(self, owner: "type[SimpleProjectBase]", xtarget: CrossCompileTarget) -> bool:
+    def _check_extra_condition(self, owner: "type[SimpleProject]", xtarget: CrossCompileTarget) -> bool:
         if self.extra_condition is not None and not self.extra_condition(owner, xtarget):
             return False
         if self.only_add_for_targets is not None:
@@ -158,16 +157,14 @@ class PerProjectConfigOption(typing.Generic[T]):
                 return False
         return True
 
-    def _get_option(
-        self, owner: "type[SimpleProjectBase]", xtarget: CrossCompileTarget
-    ) -> "Optional[ConfigOptionBase[T]]":
+    def _get_option(self, owner: "type[SimpleProject]", xtarget: CrossCompileTarget) -> "Optional[ConfigOptionBase[T]]":
         loader = owner._config_loader
         if (owner, xtarget) not in loader._registered_classes:
             owner.setup_config_options(xtarget)
         return loader._descriptor_options.get((self, owner, xtarget))
 
     def register_config_option(
-        self, owner: "type[SimpleProjectBase]", xtarget: CrossCompileTarget, **kwargs
+        self, owner: "type[SimpleProject]", xtarget: CrossCompileTarget, **kwargs
     ) -> "Optional[ConfigOptionBase[T]]":
         loader = owner._config_loader
         if not self._check_extra_condition(owner, xtarget):
@@ -192,13 +189,13 @@ class PerProjectConfigOption(typing.Generic[T]):
         return option
 
     @typing.overload
-    def __get__(self, instance: None, owner: "type[SimpleProjectBase]") -> "typing.Self": ...
+    def __get__(self, instance: None, owner: "type[SimpleProject]") -> "typing.Self": ...
 
     @typing.overload
-    def __get__(self, instance: SimpleProjectBase, owner: "type[SimpleProjectBase]") -> T: ...
+    def __get__(self, instance: SimpleProject, owner: "type[SimpleProject]") -> T: ...
 
     def __get__(
-        self, instance: "Optional[SimpleProjectBase]", owner: "type[SimpleProjectBase]"
+        self, instance: "Optional[SimpleProject]", owner: "type[SimpleProject]"
     ) -> "Union[T, typing.Self]":
         if instance is None:
             return typing.cast(T, self)
@@ -392,8 +389,10 @@ class ListConfigOption(PerProjectConfigOption[list[T]], typing.Generic[T]):
 _clear_line_sequence: bytes = b"\x1b[2K\r" if sys.stdout.isatty() else b"\n"
 
 
-class SimpleProjectBase(AbstractProject, ABC):
+class SimpleProject(AbstractProject, ABC):
     _config_loader: ConfigLoaderBase
+    # Subclasses will automatically have a target based on their name generated unless they add this:
+    do_not_add_to_targets: bool = True
 
     target: str = ""
     # The source dir/build dir names will be inferred from the target name unless default_directory_basename is set.
@@ -430,7 +429,6 @@ class SimpleProjectBase(AbstractProject, ABC):
     _supported_architectures: "typing.ClassVar[tuple[CrossCompileTarget, ...]]" = (BasicCompilationTargets.NATIVE,)
     # To prevent non-suffixed targets in case the only target is not NATIVE
     _always_add_suffixed_targets: bool = False  # add a suffixed target only if more than one variant is supported
-    _should_not_be_instantiated: bool = False
 
     # List of system tools/headers/pkg-config files that have been checked so far (to avoid duplicate work)
     __checked_system_tools: "dict[str, InstallInstructions]" = {}
@@ -578,13 +576,13 @@ class SimpleProjectBase(AbstractProject, ABC):
         *,
         include_dependencies: bool,
         include_toolchain_dependencies: bool,
-        dependency_chain: "Optional[list[SimpleProjectBase]]" = None,
+        dependency_chain: "Optional[list[SimpleProject]]" = None,
         include_sdk_dependencies: bool,
     ) -> "list[Target]":
         assert self.crosscompile_target is not None, self
         if not include_dependencies:
             return []
-        new_dependency_chain: list[SimpleProjectBase]
+        new_dependency_chain: list[SimpleProject]
         if dependency_chain:
             new_dependency_chain = [*dependency_chain, self]
             if self in dependency_chain:
@@ -613,7 +611,7 @@ class SimpleProjectBase(AbstractProject, ABC):
                 continue  # don't add recursive dependencies for e.g. "build-and-run"
             # now recursively add the other deps:
             dep_project = target._get_or_create_project_no_setup(None, config, caller=None)
-            assert isinstance(dep_project, SimpleProjectBase)
+            assert isinstance(dep_project, SimpleProject)
             recursive_deps = dep_project._recursive_dependencies_impl(
                 config,
                 include_dependencies=include_dependencies,
@@ -667,7 +665,7 @@ class SimpleProjectBase(AbstractProject, ABC):
         target = target_manager.get_target(cls.target, required_arch=cross_target, config=caller.config, caller=caller)
         # noinspection PyProtectedMember
         result = target._get_or_create_project_no_setup(cross_target, caller.config, caller=caller)
-        assert isinstance(result, SimpleProjectBase)
+        assert isinstance(result, SimpleProject)
         return typing.cast("typing.Self", result)
 
     @staticmethod
@@ -676,7 +674,7 @@ class SimpleProjectBase(AbstractProject, ABC):
         cross_target: CrossCompileTarget,
         config: CheriConfig,
         caller: "Optional[AbstractProject]" = None,
-    ) -> "SimpleProjectBase":
+    ) -> "SimpleProject":
         if caller is not None:
             assert caller._init_called, "Cannot call this inside __init__()"
         assert cross_target is not None
@@ -686,7 +684,6 @@ class SimpleProjectBase(AbstractProject, ABC):
         result = target.get_or_create_project(cross_target, config, caller=caller)
         assert isinstance(result, SimpleProject)
         found_target = result.crosscompile_target
-        # XXX: FIXME: add cross target to every call
         assert found_target is cross_target, (
             f"Didn't find right instance of {target_name}: {found_target} vs {cross_target}, caller was {caller!r}"
         )
@@ -1622,19 +1619,8 @@ class SimpleProjectBase(AbstractProject, ABC):
         if self.config.verbose:
             print(*args, **kwargs)
 
-
-# noinspection PyProtectedMember
-class ProjectSubclassDefinitionHook(ABCMeta):
-    def __init__(
-        cls,
-        name: str,
-        bases: "tuple[type, ...]",
-        clsdict: "dict[str, typing.Any]",
-        **kwargs,
-    ) -> None:
-        super().__init__(name, bases, clsdict, **kwargs)
-        assert issubclass(cls, SimpleProjectBase)
-        cls = typing.cast(type[SimpleProjectBase], cls)
+    def __init_subclass__(cls, **kwargs) -> None:
+        super().__init_subclass__(**kwargs)
         local_opts: dict[str, PerProjectConfigOption] = {}
         for base in reversed(cls.__mro__):
             for k, v in base.__dict__.items():
@@ -1643,6 +1629,8 @@ class ProjectSubclassDefinitionHook(ABCMeta):
                 elif k in local_opts:
                     del local_opts[k]
         cls._local_config_options = MappingProxyType(local_opts)
+        name = cls.__name__
+        clsdict = cls.__dict__
         if clsdict.get("do_not_add_to_targets") is not None:
             if clsdict.get("do_not_add_to_targets") is True:
                 return  # if do_not_add_to_targets is defined within the class we skip it
@@ -1684,7 +1672,7 @@ class ProjectSubclassDefinitionHook(ABCMeta):
                 + " to include target and/or default_directory_basename"
             )
 
-        if cls.__dict__.get("dependencies_must_be_built") and not cls.dependencies:
+        if clsdict.get("dependencies_must_be_built") and not cls.dependencies:
             sys.exit("PseudoTarget with no dependencies should not exist!! Target name = " + target_name)
 
         supported_archs = cls.supported_architectures()
@@ -1694,7 +1682,6 @@ class ProjectSubclassDefinitionHook(ABCMeta):
             f"Duplicates in supported archs for {cls.__name__}: "
             f"{[x for x in set(supported_archs) if supported_archs.count(x) > 1]}"
         )
-        cls._should_not_be_instantiated = False
         base_target: Optional[MultiArchTargetAlias] = None
         if cls._always_add_suffixed_targets or len(supported_archs) > 1:
             base_target = MultiArchTargetAlias(target_name, cls)
@@ -1702,7 +1689,7 @@ class ProjectSubclassDefinitionHook(ABCMeta):
         for arch in supported_archs:
             assert isinstance(arch, CrossCompileTarget)
             new_name = cls.get_target_name(arch)
-            config_file_aliases = cls.__dict__.get("_config_file_aliases", ())
+            config_file_aliases = clsdict.get("_config_file_aliases", ())
             if base_target is not None and arch.target_info_cls.is_freebsd() and not arch.target_info_cls.is_native():
                 # Handle old names for FreeBSD/CheriBSD targets in the config file:
                 if arch.target_info_cls.is_cheribsd():
@@ -1725,25 +1712,10 @@ class ProjectSubclassDefinitionHook(ABCMeta):
             if base_target is not None:
                 base_target.add_derived_target(new_target)
             target_manager.add_target(new_target)
-        # print("Adding target", target_name, "with deps:", cls.dependencies)
 
 
-# This class exists to allow deriving from SimpleProject without the metaclass
-class SimpleProject(SimpleProjectBase, metaclass=ProjectSubclassDefinitionHook):
-    # Subclasses will automatically have a target based on their name generated unless they add this:
-    do_not_add_to_targets: bool = True
-    # only the subclasses generated in the ProjectSubclassDefinitionHook can have __init__ called
-    # To check that we don't create an crosscompile targets without a fixed target
-    _should_not_be_instantiated: bool = True
-
-    def __init__(self, config: CheriConfig, *, crosscompile_target: CrossCompileTarget) -> None:
-        super().__init__(config, crosscompile_target=crosscompile_target)
-        assert not self._should_not_be_instantiated, "Should not have instantiated " + self.__class__.__name__
-
-
-class FakeProject(SimpleProjectBase):
-    def __init__(self, config: CheriConfig, *, crosscompile_target: CrossCompileTarget):
-        super().__init__(config, crosscompile_target=crosscompile_target)
+class FakeProject(SimpleProject):
+    do_not_add_to_targets = True
 
     def process(self):
         pass

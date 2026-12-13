@@ -42,7 +42,6 @@ from ..simple_project import (
     OptionalStringConfigOption,
     PerProjectConfigOption,
     SimpleProject,
-    SimpleProjectBase,
     StringConfigOption,
 )
 from ...config.chericonfig import CheriConfig
@@ -573,7 +572,8 @@ class BuildLLVMMonoRepoBase(BuildLLVMBase, BuildLLVMInterface):
 
     def add_compiler_with_config_file(self, prefix: str, target: CrossCompileTarget):
         # Create a fake project class that has the required properties needed for essential_compiler_and_linker_flags
-        class MockProject(SimpleProjectBase):
+        class MockProject(SimpleProject):
+            do_not_add_to_targets = True
             _needs_sysroot = True
 
             def process(self):

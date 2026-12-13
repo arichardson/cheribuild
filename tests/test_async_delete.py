@@ -15,7 +15,6 @@ class MockProject(Project):
     do_not_add_to_targets = True
     target = "FAKE"
     default_directory_basename = "FAKE"
-    _should_not_be_instantiated = False
     default_install_dir = DefaultInstallDir.CUSTOM_INSTALL_DIR
     repository = ExternallyManagedSourceRepository()
 

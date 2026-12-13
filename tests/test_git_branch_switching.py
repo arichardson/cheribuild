@@ -56,7 +56,6 @@ def shared_remote(tmp_path_factory: pytest.TempPathFactory):
 
 class MockProject(Project):
     do_not_add_to_targets = True
-    _should_not_be_instantiated = False
     default_install_dir = DefaultInstallDir.DO_NOT_INSTALL
     target = "mock-git-project"
     default_directory_basename = "mock-git-project"
@@ -106,7 +105,6 @@ def setup_test_project(
     class TestProject(MockProject):
         target = "test-git-project"
         do_not_add_to_targets = True
-        _should_not_be_instantiated = False
         _supported_architectures = (crosscompile_target,)
         repository = GitRepository(
             str(remote_dir),
