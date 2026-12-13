@@ -66,7 +66,7 @@ class BuildMibench(BenchmarkMixin, CrossCompileProject):
     # and we have to build in the source directory
     build_in_source_dir = True
     # Keep the old bundles when cleaning
-    _extra_git_clean_excludes = ["--exclude=*-bundle"]
+    _extra_git_clean_excludes = ("--exclude=*-bundle",)
     # The makefiles here can't support any other tagets:
     _supported_architectures = (CompilationTargets.NATIVE,)
 
@@ -192,7 +192,7 @@ class _BuildLLVMTestSuiteSubdir(BuildLLVMTestSuiteBase):
     do_not_add_to_targets = True
     repository = ReuseOtherProjectRepository(source_project=BuildLLVMTestSuite, do_update=True)
     _ignored_install_dirs: "typing.ClassVar[tuple[str, ...]]" = ("CMakeFiles",)
-    _test_suite_subdirs: "typing.ClassVar[list[str]]"
+    _test_suite_subdirs: "typing.ClassVar[tuple[str, ...]]"
 
     def setup(self):
         super().setup()
@@ -224,7 +224,7 @@ class _BuildLLVMTestSuiteSubdir(BuildLLVMTestSuiteBase):
 class BuildMiBenchNew(_BuildLLVMTestSuiteSubdir):
     target = "mibench-new"
     _ignored_install_dirs = ("CMakeFiles", "consumer-typeset", "consumer-lame", "office-ispell", "telecomm-gsm")
-    _test_suite_subdirs = ["MultiSource/Benchmarks/MiBench"]
+    _test_suite_subdirs = ("MultiSource/Benchmarks/MiBench",)
 
     def compile(self, **kwargs):
         super().compile(**kwargs)
@@ -341,7 +341,7 @@ class BuildSpec2006New(_BuildLLVMTestSuiteSubdir):
     target = "spec2006"
     _config_file_aliases = ("spec2006-new",)
     # TODO: External/SPEC/CFP2006",
-    _test_suite_subdirs = ["External/SPEC/CINT2006"]
+    _test_suite_subdirs = ("External/SPEC/CINT2006",)
 
     spec_iso_path = OptionalPathConfigOption(
         "iso-path", altname="spec-sources", help="Path to the SPEC2006 ISO image or extracted sources"
@@ -448,7 +448,7 @@ for _arch in BuildSpec2006New.supported_architectures():
 
 class BuildSpec2017(_BuildLLVMTestSuiteSubdir):
     target = "spec2017"
-    _test_suite_subdirs = ["External/SPEC/CINT2017rate", "External/SPEC/CFP2017rate"]
+    _test_suite_subdirs = ("External/SPEC/CINT2017rate", "External/SPEC/CFP2017rate")
 
     spec_sources = PathConfigOption("spec-sources", default=Path(), help="Path to the extracted SPEC2017 sources")
     workload = StringConfigOption(
@@ -526,7 +526,7 @@ class BuildLMBench(BenchmarkMixin, CrossCompileProject):
     # and we have to build in the source directory
     build_in_source_dir = True
     # Keep the old bundles when cleaning
-    _extra_git_clean_excludes = ["--exclude=*-bundle"]
+    _extra_git_clean_excludes = ("--exclude=*-bundle",)
     # The makefiles here can't support any other tagets:
     _supported_architectures = (CompilationTargets.NATIVE,)
 
@@ -604,7 +604,7 @@ class BuildUnixBench(BenchmarkMixin, CrossCompileProject):
     # and we have to build in the source directory
     build_in_source_dir = True
     # Keep the old bundles when cleaning
-    _extra_git_clean_excludes = ["--exclude=*-bundle"]
+    _extra_git_clean_excludes = ("--exclude=*-bundle",)
     # The makefiles here can't support any other tagets:
     _supported_architectures = (CompilationTargets.NATIVE,)
 
@@ -677,7 +677,7 @@ class NetPerfBench(BenchmarkMixin, CrossCompileAutotoolsProject):
     # Needs bsd make to build
     make_kind = MakeCommandKind.GnuMake
     # Keep the old bundles when cleaning
-    _extra_git_clean_excludes = ["--exclude=*-bundle"]
+    _extra_git_clean_excludes = ("--exclude=*-bundle",)
     _supported_architectures = CompilationTargets.ALL_CHERIBSD_TARGETS_WITH_HYBRID
 
     hw_counters = StringConfigOption(

@@ -45,7 +45,7 @@ class BuildSoaapLLVM(BuildLLVMSplitRepoBase):
     skip_static_analyzer = False
     _default_install_dir_fn = install_to_soaap_dir
     skip_cheri_symlinks = True
-    included_projects = ["llvm", "clang"]
+    included_projects = ("llvm", "clang")
 
 
 class BuildSoaap(CMakeProject):

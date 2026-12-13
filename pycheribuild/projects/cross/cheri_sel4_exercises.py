@@ -57,7 +57,7 @@ class BuildCheriseL4Excercises(CrossCompileProject):
         CompilationTargets.FREESTANDING_MORELLO_PURECAP,
     )
 
-    supported_exercises = [
+    supported_exercises = (
         "buffer-overflow-stack",
         "buffer-overflow-global",
         "cheri-tags",
@@ -66,12 +66,12 @@ class BuildCheriseL4Excercises(CrossCompileProject):
         "subobject-bounds",
         "type-confusion",
         "compile-and-run",
-    ]
+    )
 
-    supported_missions = [
+    supported_missions = (
         "buffer-overflow-control-flow",
         "uninitialized-stack-frame-control-flow",
-    ]
+    )
 
     # ------------------------------------------------------------------
     # Project config

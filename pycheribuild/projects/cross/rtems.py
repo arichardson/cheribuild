@@ -49,7 +49,7 @@ class BuildRtems(CrossCompileProject):
         return True  # RTEMS currently only supports soft-float
 
     # RTEMS BSPs to build
-    rtems_bsps = []
+    rtems_bsps: "list[str]"
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

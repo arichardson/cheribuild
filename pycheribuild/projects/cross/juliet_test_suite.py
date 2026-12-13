@@ -70,8 +70,8 @@ class BuildJulietCWESubdir(CrossCompileCMakeProject):
     do_not_add_to_targets = True
     cwe_number = None
     default_install_dir = DefaultInstallDir.DO_NOT_INSTALL
-    cwe_warning_flags = []
-    cwe_setup_commands = []
+    cwe_warning_flags: "tuple[str, ...]" = ()
+    cwe_setup_commands: "tuple[str, ...]" = ()
 
     testcase_timeout = OptionalStringConfigOption("testcase-timeout", help="Juliet testcase execution timeout")
     ld_preload_path = OptionalStringConfigOption("ld-preload-path", help="LD_PRELOAD path for Juliet testcases")
@@ -119,9 +119,7 @@ class BuildJulietCWE121(BuildJulietCWESubdir):
     repository = ReuseOtherProjectRepository(
         BuildJulietTestSuite, subdirectory="testcases/CWE121_Stack_Based_Buffer_Overflow"
     )
-    cwe_setup_commands = [
-        "echo 500 > /tmp/in.txt",
-    ]
+    cwe_setup_commands = ("echo 500 > /tmp/in.txt",)
 
 
 class BuildJulietCWE122(BuildJulietCWESubdir):
@@ -130,36 +128,28 @@ class BuildJulietCWE122(BuildJulietCWESubdir):
     repository = ReuseOtherProjectRepository(
         BuildJulietTestSuite, subdirectory="testcases/CWE122_Heap_Based_Buffer_Overflow"
     )
-    cwe_setup_commands = [
-        "echo 500 > /tmp/in.txt",
-    ]
+    cwe_setup_commands = ("echo 500 > /tmp/in.txt",)
 
 
 class BuildJulietCWE124(BuildJulietCWESubdir):
     target = "juliet-cwe-124"
     cwe_number = 124
     repository = ReuseOtherProjectRepository(BuildJulietTestSuite, subdirectory="testcases/CWE124_Buffer_Underwrite")
-    cwe_setup_commands = [
-        "echo -500 > /tmp/in.txt",
-    ]
+    cwe_setup_commands = ("echo -500 > /tmp/in.txt",)
 
 
 class BuildJulietCWE126(BuildJulietCWESubdir):
     target = "juliet-cwe-126"
     cwe_number = 126
     repository = ReuseOtherProjectRepository(BuildJulietTestSuite, subdirectory="testcases/CWE126_Buffer_Overread")
-    cwe_setup_commands = [
-        "echo 500 > /tmp/in.txt",
-    ]
+    cwe_setup_commands = ("echo 500 > /tmp/in.txt",)
 
 
 class BuildJulietCWE127(BuildJulietCWESubdir):
     target = "juliet-cwe-127"
     cwe_number = 127
     repository = ReuseOtherProjectRepository(BuildJulietTestSuite, subdirectory="testcases/CWE127_Buffer_Underread")
-    cwe_setup_commands = [
-        "echo -500 > /tmp/in.txt",
-    ]
+    cwe_setup_commands = ("echo -500 > /tmp/in.txt",)
 
 
 class BuildJulietCWE134(BuildJulietCWESubdir):
@@ -168,12 +158,12 @@ class BuildJulietCWE134(BuildJulietCWESubdir):
     repository = ReuseOtherProjectRepository(
         BuildJulietTestSuite, subdirectory="testcases/CWE134_Uncontrolled_Format_String"
     )
-    cwe_warning_flags = ["-Wno-error=format-security"]
-    cwe_setup_commands = [
+    cwe_warning_flags = ("-Wno-error=format-security",)
+    cwe_setup_commands = (
         "export ADD=%s%d%s",
         "echo Format string: %s %d %s > /tmp/file.txt",
         "echo Format string: %s %d %s > /tmp/in.txt",
-    ]
+    )
 
 
 class BuildJulietCWE188(BuildJulietCWESubdir):
@@ -231,7 +221,7 @@ class BuildJulietCWE685(BuildJulietCWESubdir):
     repository = ReuseOtherProjectRepository(
         BuildJulietTestSuite, subdirectory="testcases/CWE685_Function_Call_With_Incorrect_Number_of_Arguments"
     )
-    cwe_warning_flags = ["-Wno-error=format-insufficient-args"]
+    cwe_warning_flags = ("-Wno-error=format-insufficient-args",)
 
 
 class BuildJulietCWE843(BuildJulietCWESubdir):

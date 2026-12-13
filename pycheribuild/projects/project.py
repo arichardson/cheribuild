@@ -538,7 +538,7 @@ class Project(SimpleProject):
     _install_prefix: Optional[Path] = None
     destdir: Optional[Path] = None
 
-    __can_use_lld_map: "dict[str, bool]" = dict()
+    __can_use_lld_map: typing.ClassVar[dict[str, bool]] = dict()
 
     def can_use_lld(self, compiler: Path) -> bool:
         # Homebrew has started shipping LLD for macOS. Whilst we could carefully handle such a
@@ -1341,7 +1341,7 @@ class Project(SimpleProject):
                 "git", "config", "--local", "feature.manyFiles", "true", cwd=self.source_dir, print_verbose_only=True
             )
 
-    _extra_git_clean_excludes: "list[str]" = []
+    _extra_git_clean_excludes: "Sequence[str]" = ()
 
     def _git_clean_source_dir(self, git_dir: "Optional[Path]" = None) -> None:
         if git_dir is None:

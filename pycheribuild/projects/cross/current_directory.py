@@ -51,22 +51,22 @@ class CurrentDirectoryMixin:
 
 # noinspection PyPep8Naming
 class BuildCurrent_Directory_Autotools(CurrentDirectoryMixin, CrossCompileAutotoolsProject):  # noqa: N801
-    autodetect_files = ["configure"]
+    autodetect_files = ("configure",)
 
 
 # noinspection PyPep8Naming
 class BuildCurrent_Directory_CMake(CurrentDirectoryMixin, CrossCompileCMakeProject):  # noqa: N801
-    autodetect_files = ["CMakeLists.txt"]
+    autodetect_files = ("CMakeLists.txt",)
 
 
 # noinspection PyPep8Naming
 class BuildCurrent_Directory_Makefile(CurrentDirectoryMixin, CrossCompileMakefileProject):  # noqa: N801
-    autodetect_files = ["GNUmakefile", "makefile", "Makefile"]
+    autodetect_files = ("GNUmakefile", "makefile", "Makefile")
 
 
 # noinspection PyPep8Naming
 class BuildCurrent_Directory_Meson(CurrentDirectoryMixin, CrossCompileMesonProject):  # noqa: N801
-    autodetect_files = ["meson.build"]
+    autodetect_files = ("meson.build",)
 
 
 # noinspection PyPep8Naming

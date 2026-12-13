@@ -7,7 +7,8 @@ from pycheribuild.targets import Target
 
 
 class MockArgs:
-    targets = []
+    def __init__(self) -> None:
+        self.targets: list[str] = []
 
 
 class MockActions(CheribuildActionEnum):

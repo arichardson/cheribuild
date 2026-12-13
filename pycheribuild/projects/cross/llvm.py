@@ -149,7 +149,7 @@ class BuildLLVMBase(CMakeProject):
         "(this is useful to avoid excessive compile times with LTO)",
     )
 
-    minimal_toolchain_targets = [
+    minimal_toolchain_targets = (
         "clang",
         "clang-format",
         "llc",
@@ -169,7 +169,7 @@ class BuildLLVMBase(CMakeProject):
         "llvm-strip",
         "llvm-symbolizer",
         "opt",
-    ]
+    )
 
     def add_asan_flags(self):
         # Use asan+ubsan
@@ -246,7 +246,7 @@ class BuildLLVMBase(CMakeProject):
                 LLVM_INCLUDE_BENCHMARKS=False,
             )
         if self.use_llvm_cxx:
-            self.included_projects += ["libcxx", "libcxxabi", "compiler-rt", "libunwind"]
+            self.included_projects = [*self.included_projects, "libcxx", "libcxxabi", "compiler-rt", "libunwind"]
             self.add_cmake_options(
                 LIBCXXABI_USE_LLVM_UNWINDER=True,
                 CLANG_DEFAULT_CXX_STDLIB="libc++",

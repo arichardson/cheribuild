@@ -55,16 +55,8 @@ class BuildFreeRTOS(CrossCompileAutotoolsProject):
     def uses_softfloat_by_default(self) -> bool:
         return True  # FreeRTOS currently only supports soft-float
 
-    # FreeRTOS Demos to build
-    supported_freertos_demos = [
-        # Generic/simple (CHERI-)RISC-V Demo that runs main_blinky on simulators
-        # and simple SoCs
-        "RISC-V-Generic"
-    ]
-
-    # Map Demos and the FreeRTOS apps we support building/running for
-    supported_demo_apps = {"RISC-V-Generic": ["main_blinky"]}
-
+    supported_freertos_demos: list[str]
+    supported_demo_apps: dict[str, list[str]]
     default_demo = "RISC-V-Generic"
     default_demo_app = "main_blinky"
     demo = StringConfigOption(
@@ -90,6 +82,14 @@ class BuildFreeRTOS(CrossCompileAutotoolsProject):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        # FreeRTOS Demos to build
+        self.supported_freertos_demos = [
+            # Generic/simple (CHERI-)RISC-V Demo that runs main_blinky on simulators
+            # and simple SoCs
+            "RISC-V-Generic",
+        ]
+        # Map Demos and the FreeRTOS apps we support building/running for
+        self.supported_demo_apps = {"RISC-V-Generic": ["main_blinky"]}
         self.default_demo_app = (
             "qemu_virt-"
             + self.target_info.get_riscv_arch_string(self.crosscompile_target, self.config, softfloat=True)

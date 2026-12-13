@@ -33,7 +33,7 @@ class BuildDBus(CrossCompileCMakeProject):
         old_urls=["https://gitlab.freedesktop.org/arichardson/dbus.git"],
     )
     dependencies = ("libexpat",)
-    ctest_script_extra_args = ["--test-timeout", str(120 * 60)]  # Tests can take a long time to run
+    ctest_script_extra_args = ("--test-timeout", str(120 * 60))  # Tests can take a long time to run
 
     def setup(self):
         super().setup()

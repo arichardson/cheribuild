@@ -23,7 +23,9 @@
 # SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #
 
+import typing
 from pathlib import Path
+from types import MappingProxyType
 
 from .crosscompileproject import CrossCompileAutotoolsProject, CrossCompileProject
 from .sdl import BuildSDLMixer
@@ -57,10 +59,12 @@ class BuildFreedoom(CrossCompileProject):
 
     version = "0.12.1"
     url_prefix: str = f"https://github.com/freedoom/freedoom/releases/download/v{version}/"
-    packages: "dict[str, list[str]]" = {
-        "freedoom": ["freedoom1", "freedoom2"],
-        "freedm": ["freedm"],
-    }
+    packages: typing.ClassVar[typing.Mapping[str, tuple[str, ...]]] = MappingProxyType(
+        {
+            "freedoom": ("freedoom1", "freedoom2"),
+            "freedm": ("freedm",),
+        }
+    )
 
     def compile(self, **kwargs):
         for pkgname, wads in self.packages.items():

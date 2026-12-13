@@ -270,7 +270,7 @@ class BuildMorelloUEFI(MorelloFirmwareBase):
     dependencies = ("gdb-native", "morello-acpica")  # To get ld.bfd
     target = "morello-uefi"
     default_directory_basename = "morello-edk2"
-    _extra_git_clean_excludes = ["--exclude=edk2-platforms"]  # Don't delete edk2-platforms, we do it manually
+    _extra_git_clean_excludes = ("--exclude=edk2-platforms",)  # Don't delete edk2-platforms, we do it manually
 
     edk2_platforms_rev = OptionalStringConfigOption(
         "edk2-platforms-git-revision", metavar="REVISION", help="The git revision for edk2-platforms"

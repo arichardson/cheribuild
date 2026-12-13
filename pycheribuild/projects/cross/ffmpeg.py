@@ -33,7 +33,7 @@ class BuildFfmpeg(CrossCompileAutotoolsProject):
         temporary_url_override="https://github.com/arichardson/FFmpeg.git",
         url_override_reason="Needs --disable-neon workarounds",
     )
-    ctest_script_extra_args = ["--test-timeout", str(180 * 60)]  # Tests take a long time to run
+    ctest_script_extra_args = ("--test-timeout", str(180 * 60))  # Tests take a long time to run
     add_host_target_build_config_options = False  # doesn't understand --host
     _configure_supports_variables_on_cmdline = False  # not really an autotools project
     _autotools_add_default_compiler_args = False  # not really an autotools project

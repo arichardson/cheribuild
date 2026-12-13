@@ -400,7 +400,7 @@ class SimpleProject(AbstractProject, ABC):
     # inherited as normal, so can be set in a base class).
     default_directory_basename: str
     inherit_default_directory_basename: bool = False
-    _local_config_options: "typing.ClassVar[typing.Mapping[str, PerProjectConfigOption]]" = dict()
+    _local_config_options: "typing.ClassVar[typing.Mapping[str, PerProjectConfigOption]]" = MappingProxyType({})
     dependencies: "tuple[str, ...]" = tuple()
     dependencies_must_be_built: bool = False
     direct_dependencies_only: bool = False
@@ -431,9 +431,9 @@ class SimpleProject(AbstractProject, ABC):
     _always_add_suffixed_targets: bool = False  # add a suffixed target only if more than one variant is supported
 
     # List of system tools/headers/pkg-config files that have been checked so far (to avoid duplicate work)
-    __checked_system_tools: "dict[str, InstallInstructions]" = {}
-    __checked_system_headers: "dict[str, InstallInstructions]" = {}
-    __checked_pkg_config: "dict[str, InstallInstructions]" = {}
+    __checked_system_tools: typing.ClassVar[dict[str, InstallInstructions]] = {}
+    __checked_system_headers: typing.ClassVar[dict[str, InstallInstructions]] = {}
+    __checked_pkg_config: typing.ClassVar[dict[str, InstallInstructions]] = {}
 
     custom_target_name: "Optional[typing.Callable[[str, CrossCompileTarget], str]]" = None
 

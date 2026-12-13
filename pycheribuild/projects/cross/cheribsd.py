@@ -35,9 +35,11 @@ import sys
 import tempfile
 import typing
 from collections import OrderedDict
+from collections.abc import Mapping, Sequence
 from enum import Enum
 from functools import cached_property
 from pathlib import Path
+from types import MappingProxyType
 from typing import Optional, Union
 
 from .llvm import BuildLLVMMonoRepoBase
@@ -148,11 +150,11 @@ class CheriBSDConfig:
 
 
 class KernelConfigFactory:
-    kernconf_components: "typing.OrderedDict[str, Optional[str]]" = OrderedDict(
-        kabi_name=None, nocaprevoke=None, platform_name=None, flags=None
+    kernconf_components: typing.ClassVar[Mapping[str, Optional[str]]] = MappingProxyType(
+        OrderedDict(kabi_name=None, nocaprevoke=None, platform_name=None, flags=None)
     )
     separator: str = "_"
-    platform_name_map: "dict[ConfigPlatform, Optional[str]]" = {}
+    platform_name_map: typing.ClassVar[Mapping[ConfigPlatform, Optional[str]]] = MappingProxyType({})
 
     def get_kabi_name(self, kernel_abi) -> Optional[str]:
         assert kernel_abi == KernelABI.NOCHERI, "Unexpected kernel ABI"
@@ -213,15 +215,17 @@ class KernelConfigFactory:
 
 
 class RISCVKernelConfigFactory(KernelConfigFactory):
-    kernconf_components: "typing.OrderedDict[str, Optional[str]]" = OrderedDict(
-        kabi_name=None, nocaprevoke=None, platform_name=None, flags=None
+    kernconf_components: typing.ClassVar[Mapping[str, Optional[str]]] = MappingProxyType(
+        OrderedDict(kabi_name=None, nocaprevoke=None, platform_name=None, flags=None)
     )
     separator: str = "-"
-    platform_name_map: "dict[ConfigPlatform, Optional[str]]" = {
-        ConfigPlatform.QEMU: "QEMU",
-        ConfigPlatform.GFE: "GFE",
-        ConfigPlatform.AWS: None,
-    }
+    platform_name_map: typing.ClassVar[Mapping[ConfigPlatform, Optional[str]]] = MappingProxyType(
+        {
+            ConfigPlatform.QEMU: "QEMU",
+            ConfigPlatform.GFE: "GFE",
+            ConfigPlatform.AWS: None,
+        }
+    )
 
     def get_kabi_name(self, kernel_abi) -> Optional[str]:
         if kernel_abi == KernelABI.HYBRID:
@@ -296,14 +300,16 @@ class RISCVKernelConfigFactory(KernelConfigFactory):
 
 
 class RISCVYKernelConfigFactory(KernelConfigFactory):
-    kernconf_components: "typing.OrderedDict[str, Optional[str]]" = OrderedDict(
-        kabi_name=None, nocaprevoke=None, platform_name=None, flags=None
+    kernconf_components: typing.ClassVar[Mapping[str, Optional[str]]] = MappingProxyType(
+        OrderedDict(kabi_name=None, nocaprevoke=None, platform_name=None, flags=None)
     )
     separator: str = "-"
-    platform_name_map: "dict[ConfigPlatform, Optional[str]]" = {
-        ConfigPlatform.QEMU: "QEMU",
-        ConfigPlatform.PRIME: "PRIME",
-    }
+    platform_name_map: typing.ClassVar[Mapping[ConfigPlatform, Optional[str]]] = MappingProxyType(
+        {
+            ConfigPlatform.QEMU: "QEMU",
+            ConfigPlatform.PRIME: "PRIME",
+        }
+    )
 
     def get_kabi_name(self, kernel_abi) -> Optional[str]:
         if kernel_abi == KernelABI.HYBRID:
@@ -361,14 +367,16 @@ class RISCVCheri093KernelConfigFactory(RISCVYKernelConfigFactory):
 
 
 class AArch64KernelConfigFactory(KernelConfigFactory):
-    kernconf_components: "typing.OrderedDict[str, Optional[str]]" = OrderedDict(
-        platform_name=None, kabi_name=None, nocaprevoke=None, flags=None
+    kernconf_components: typing.ClassVar[Mapping[str, Optional[str]]] = MappingProxyType(
+        OrderedDict(platform_name=None, kabi_name=None, nocaprevoke=None, flags=None)
     )
     separator: str = "-"
-    platform_name_map: "dict[ConfigPlatform, Optional[str]]" = {
-        ConfigPlatform.QEMU: "GENERIC",
-        ConfigPlatform.FVP: "GENERIC",
-    }
+    platform_name_map: typing.ClassVar[Mapping[ConfigPlatform, Optional[str]]] = MappingProxyType(
+        {
+            ConfigPlatform.QEMU: "GENERIC",
+            ConfigPlatform.FVP: "GENERIC",
+        }
+    )
 
     def get_kabi_name(self, kernel_abi, **kwargs) -> Optional[str]:
         if kernel_abi == KernelABI.NOCHERI:
@@ -414,7 +422,7 @@ class AArch64KernelConfigFactory(KernelConfigFactory):
 
 
 def filter_kernel_configs(
-    configs: "list[CheriBSDConfig]",
+    configs: "Sequence[CheriBSDConfig]",
     *,
     platform: "Optional[ConfigPlatform]",
     kernel_abi: Optional[KernelABI],
@@ -451,15 +459,15 @@ class CheriBSDConfigTable:
       configurations may select multiple kernels.
     """
 
-    X86_CONFIGS: "list[CheriBSDConfig]" = [
+    X86_CONFIGS: typing.ClassVar[tuple[CheriBSDConfig, ...]] = (
         CheriBSDConfig("GENERIC", {ConfigPlatform.QEMU}, default=True),
-    ]
-    MIPS_CONFIGS: "list[CheriBSDConfig]" = [
+    )
+    MIPS_CONFIGS: typing.ClassVar[tuple[CheriBSDConfig, ...]] = (
         CheriBSDConfig("MALTA64", {ConfigPlatform.QEMU}, default=True),
-    ]
+    )
 
     @classmethod
-    def get_target_configs(cls, xtarget: CrossCompileTarget, config: "CheriConfig") -> "list[CheriBSDConfig]":
+    def get_target_configs(cls, xtarget: CrossCompileTarget, config: "CheriConfig") -> "Sequence[CheriBSDConfig]":
         if xtarget.is_any_x86():
             return cls.X86_CONFIGS
         elif xtarget.is_mips(include_purecap=False):

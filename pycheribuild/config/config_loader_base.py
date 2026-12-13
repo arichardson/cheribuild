@@ -71,8 +71,8 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
     _parsed_args: typing.Any = None
     _config_path: Optional[Path] = None
 
-    options: "dict[str, ConfigOptionBase]" = {}
-    _json: "dict[str, _LoadedConfigValue]" = {}
+    options: "dict[str, ConfigOptionBase]"
+    _json: "dict[str, _LoadedConfigValue]"
     is_completing_arguments: bool = "_ARGCOMPLETE" in os.environ
     is_generating_readme: bool = "_GENERATING_README" in os.environ
     is_running_unit_tests: bool = False
@@ -94,6 +94,7 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
         self.__command_line_only_options_cls: type[ConfigOptionBase] = command_line_only_options_cls
         self.options: dict[str, ConfigOptionBase] = {}
         self._descriptor_options: dict[tuple[object, ...], ConfigOptionBase] = {}
+        self._json: dict[str, _LoadedConfigValue] = {}
         self._registered_classes: set[tuple[type, typing.Any]] = set()
         self._register_target_options_prefix_callback: Optional[Callable[[str], None]] = None
         self._register_all_target_options_callback: Optional[Callable[[], None]] = None
