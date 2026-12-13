@@ -234,12 +234,6 @@ class AbstractProject(FileSystemUtils, metaclass=ABCMeta):
             pretend=self.config.pretend,
         )
 
-    @classmethod
-    def get_crosscompile_target(cls) -> "CrossCompileTarget":
-        target = cls._xtarget
-        assert target is not None
-        return target
-
     def setup(self) -> None:
         """
         Class setup that is run just before process()/run_tests/run_benchmarks. This ensures that all dependent targets
@@ -289,7 +283,7 @@ class AbstractProject(FileSystemUtils, metaclass=ABCMeta):
     # The main API that needs to be implemented:
     @classmethod
     @abstractmethod
-    def setup_config_options(cls) -> None: ...
+    def setup_config_options(cls, xtarget: "Optional[CrossCompileTarget]" = None) -> None: ...
 
     @abstractmethod
     def check_system_dependencies(self) -> None: ...

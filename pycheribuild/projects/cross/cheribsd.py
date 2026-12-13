@@ -551,15 +551,15 @@ class CheriBSDConfigTable:
         )
 
 
-def _not_universe_target(cls: "type[BuildFreeBSDBase]") -> bool:
+def _not_universe_target(cls: "type[BuildFreeBSDBase]", _: CrossCompileTarget) -> bool:
     return not cls.universe_target
 
 
-def _not_kernel_only_target(cls: "type[BuildFreeBSDBase]") -> bool:
+def _not_kernel_only_target(cls: "type[BuildFreeBSDBase]", _: CrossCompileTarget) -> bool:
     return not cls.kernel_only_target
 
 
-def _is_full_userspace_target(cls: "type[BuildFreeBSDBase]") -> bool:
+def _is_full_userspace_target(cls: "type[BuildFreeBSDBase]", _: CrossCompileTarget) -> bool:
     return not cls.universe_target and not cls.kernel_only_target
 
 
@@ -771,7 +771,7 @@ class BuildFreeBSD(BuildFreeBSDBase):
         ),
         disabled_default=[],
         use_default_fallback_config_names=False,
-        extra_condition=lambda cls: bool(cls._xtarget) and not cls.universe_target,
+        extra_condition=_not_universe_target,
         help="The kernel configuration to use for `make buildkernel`",
     )
     build_toolchain = EnumConfigOption(
@@ -808,9 +808,8 @@ class BuildFreeBSD(BuildFreeBSDBase):
         "build-lib32",
         default=True,
         disabled_default=False,
-        extra_condition=lambda cls: (
-            not cls.kernel_only_target
-            and (cls._xtarget is None or cls._xtarget.is_nocpu() or not cls._xtarget.cpu_architecture.is_32bit())
+        extra_condition=lambda cls, xtarget: (
+            not cls.kernel_only_target and (xtarget.is_nocpu() or not xtarget.cpu_architecture.is_32bit())
         ),
         help="Build the 32-bit compatibility userspace libraries (if supported for the current architecture)",
     )

@@ -142,7 +142,9 @@ class BuildDiskImageBase(SimpleProject):
     extra_files_suffix = ""
     default_disk_image_path = ComputedDefaultValue(
         function=lambda conf, proj: _default_disk_image_name(conf, conf.output_root, proj),
-        as_string=lambda cls: "$OUTPUT_ROOT/" + cls.disk_image_prefix + "-<TARGET>-disk.img depending on architecture",
+        as_string=lambda cls, _: (
+            "$OUTPUT_ROOT/" + cls.disk_image_prefix + "-<TARGET>-disk.img depending on architecture"
+        ),
     )
 
     force_overwrite = BoolConfigOption(
@@ -156,7 +158,7 @@ class BuildDiskImageBase(SimpleProject):
         show_help=True,
         default=ComputedDefaultValue(
             function=lambda config, proj: config.source_root / ("extra-files" + proj.extra_files_suffix),
-            as_string=lambda cls: "$SOURCE_ROOT/extra-files" + cls.extra_files_suffix,
+            as_string=lambda cls, _: "$SOURCE_ROOT/extra-files" + cls.extra_files_suffix,
         ),
         help="A directory with additional files that will be added to the image",
         metavar="DIR",
@@ -166,7 +168,7 @@ class BuildDiskImageBase(SimpleProject):
         show_help=False,
         default=ComputedDefaultValue(
             function=lambda conf, proj: proj.default_hostname_prefix + proj.build_configuration_suffix(),
-            as_string=lambda cls: cls.default_hostname_prefix + "-<ARCHITECTURE>",
+            as_string=lambda cls, _: cls.default_hostname_prefix + "-<ARCHITECTURE>",
         ),
         metavar="HOSTNAME",
         help="The hostname to use for the disk image",
@@ -1453,7 +1455,7 @@ class BuildCheriBSDTarball(BuildCheriBSDDiskImage):
 
     default_disk_image_path = ComputedDefaultValue(
         function=lambda conf, proj: _default_tar_name(conf, conf.output_root, proj),
-        as_string=lambda cls: "$OUTPUT_ROOT/" + cls.disk_image_prefix + "-<TARGET>.tar.xz depending on architecture",
+        as_string=lambda cls, _: "$OUTPUT_ROOT/" + cls.disk_image_prefix + "-<TARGET>.tar.xz depending on architecture",
     )
 
     def check_system_dependencies(self) -> None:

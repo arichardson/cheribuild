@@ -948,15 +948,15 @@ class BuildLLVMSplitRepoBase(BuildLLVMBase):
         "clang-repository",
         default=ComputedDefaultValue(
             function=lambda config, project: project.github_base_url + "clang.git",
-            as_string=lambda cls: cls.github_base_url + "clang.git",
+            as_string=lambda cls, _: cls.github_base_url + "clang.git",
         ),
-        extra_condition=lambda cls: cls._includes_project("clang"),
+        extra_condition=lambda cls, _: cls._includes_project("clang"),
         metavar="REPOSITORY",
         help="The git repository for tools/clang",
     )
     clang_revision = OptionalStringConfigOption(
         "clang-git-revision",
-        extra_condition=lambda cls: cls._includes_project("clang"),
+        extra_condition=lambda cls, _: cls._includes_project("clang"),
         metavar="REVISION",
         help="The git revision for tools/clang",
     )
@@ -964,15 +964,15 @@ class BuildLLVMSplitRepoBase(BuildLLVMBase):
         "lld-repository",
         default=ComputedDefaultValue(
             function=lambda config, project: project.github_base_url + "lld.git",
-            as_string=lambda cls: cls.github_base_url + "lld.git",
+            as_string=lambda cls, _: cls.github_base_url + "lld.git",
         ),
-        extra_condition=lambda cls: cls._includes_project("lld"),
+        extra_condition=lambda cls, _: cls._includes_project("lld"),
         metavar="REPOSITORY",
         help="The git repository for tools/lld",
     )
     lld_revision = OptionalStringConfigOption(
         "lld-git-revision",
-        extra_condition=lambda cls: cls._includes_project("lld"),
+        extra_condition=lambda cls, _: cls._includes_project("lld"),
         metavar="REVISION",
         help="The git revision for tools/lld",
     )
@@ -980,15 +980,15 @@ class BuildLLVMSplitRepoBase(BuildLLVMBase):
         "lldb-repository",
         default=ComputedDefaultValue(
             function=lambda config, project: project.github_base_url + "lldb.git",
-            as_string=lambda cls: cls.github_base_url + "lldb.git",
+            as_string=lambda cls, _: cls.github_base_url + "lldb.git",
         ),
-        extra_condition=lambda cls: cls._includes_project("lldb"),
+        extra_condition=lambda cls, _: cls._includes_project("lldb"),
         metavar="REPOSITORY",
         help="The git repository for tools/lldb",
     )
     lldb_revision = OptionalStringConfigOption(
         "lldb-git-revision",
-        extra_condition=lambda cls: cls._includes_project("lldb"),
+        extra_condition=lambda cls, _: cls._includes_project("lldb"),
         metavar="REVISION",
         help="The git revision for tools/lldb",
     )

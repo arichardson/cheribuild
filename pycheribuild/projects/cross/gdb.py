@@ -258,10 +258,10 @@ class BuildGDBBase(CrossCompileAutotoolsProject):
         super().run_tests()
 
 
-def _upstream_gdb_default_install_dir_str(cls) -> str:
-    if cls._xtarget is None or cls._xtarget.is_native():
+def _upstream_gdb_default_install_dir_str(cls, xtarget: Optional[CrossCompileTarget]) -> str:
+    if xtarget is None or xtarget.is_native():
         return "$INSTALL_ROOT/upstream-gdb"
-    return BuildGDBBase._default_install_dir_fn.get_as_string(cls)
+    return BuildGDBBase._default_install_dir_fn.get_as_string(cls, xtarget)
 
 
 class BuildUpstreamGDB(BuildGDBBase):

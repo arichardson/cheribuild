@@ -405,7 +405,7 @@ def default_source_dir_in_subdir(subdir: Path) -> ComputedDefaultValue[Path]:
     """
     return ComputedDefaultValue(
         function=lambda cfg, project: _default_source_dir(cfg, project, subdir),  # pyrefly: ignore[bad-argument-type]
-        as_string=lambda cls: f"$SOURCE_ROOT/{subdir}/{(cls.default_directory_basename or cls.target)}",
+        as_string=lambda cls, _: f"$SOURCE_ROOT/{subdir}/{(cls.default_directory_basename or cls.target)}",
     )
 
 
@@ -422,7 +422,7 @@ class Project(SimpleProject):
     set_pkg_config_path: bool = True  # set the PKG_CONFIG_* environment variables when building
     can_run_parallel_install: bool = False  # Most projects don't work well with parallel installation
     default_source_dir: ComputedDefaultValue[Path] = ComputedDefaultValue(
-        function=_default_source_dir, as_string=lambda cls: "$SOURCE_ROOT/" + cls.default_directory_basename
+        function=_default_source_dir, as_string=lambda cls, _: "$SOURCE_ROOT/" + cls.default_directory_basename
     )
     # Some projects build docbook xml files and in order to do so we need to set certain env vars to skip the
     # DTD validation with newer XML processing tools.
@@ -445,16 +445,16 @@ class Project(SimpleProject):
         return tuple()
 
     @classmethod
-    def project_build_dir_help(cls) -> str:
+    def project_build_dir_help(cls, xtarget: Optional[CrossCompileTarget]) -> str:
         result = "$BUILD_ROOT/" + cls.default_directory_basename
-        if cls._xtarget is not BasicCompilationTargets.NATIVE or cls.add_build_dir_suffix_for_native:
+        if xtarget is not BasicCompilationTargets.NATIVE or cls.add_build_dir_suffix_for_native:
             result += "-$TARGET"
         result += "-build"
         return result
 
     default_build_dir: ComputedDefaultValue[Optional[Path]] = ComputedDefaultValue(
         function=_default_build_dir,  # pyrefly: ignore[bad-argument-type]
-        as_string=lambda cls: cls.project_build_dir_help(),
+        as_string=lambda cls, xtarget: cls.project_build_dir_help(xtarget),
     )
 
     make_kind: MakeCommandKind = MakeCommandKind.DefaultMake
@@ -631,10 +631,7 @@ class Project(SimpleProject):
         "build-directory",
         metavar="DIR",
         default=ComputedDefaultValue.from_class_attr("default_build_dir"),
-        extra_condition=lambda cls: cls._xtarget is not None or cls.default_architecture() is not None,
-        use_default_fallback_config_names=lambda cls: (
-            cls._xtarget is not None and cls._xtarget == cls.default_architecture()
-        ),
+        use_default_fallback_config_names=lambda cls, xtarget: xtarget == cls.default_architecture(),
         help="Override default build directory",
     )
     _install_dir = PathConfigOption(
@@ -649,13 +646,11 @@ class Project(SimpleProject):
             function=lambda config, proj: (
                 False if proj.crosscompile_target.is_cheri_purecap() else proj.default_use_asan
             ),
-            as_string=lambda cls: str(cls.default_use_asan),
+            as_string=lambda cls, _: str(cls.default_use_asan),
         ),
         disabled_default=False,
-        extra_condition=lambda cls: (
-            cls.can_build_with_asan
-            if cls.can_build_with_asan is not None
-            else not cls.get_crosscompile_target().is_cheri_purecap()
+        extra_condition=lambda cls, xtarget: (
+            cls.can_build_with_asan if cls.can_build_with_asan is not None else not xtarget.is_cheri_purecap()
         ),
         help="Build with AddressSanitizer enabled",
     )
@@ -663,20 +658,20 @@ class Project(SimpleProject):
         "use-msan",
         default=False,
         # For now limit MSan to native builds
-        extra_condition=lambda cls: cls.get_crosscompile_target().is_native(),
+        extra_condition=lambda cls, xtarget: xtarget.is_native(),
         help="Build with MemorySanitizer enabled",
     )
     use_ccache = BoolConfigOption(
         "use-ccache",
         default=False,
-        extra_condition=lambda cls: cls.can_build_with_ccache,
+        extra_condition=lambda cls, _: cls.can_build_with_ccache,
         help="Build with CCache",
     )
     auto_var_init = EnumConfigOption(
         "auto-var-init",
         default=ComputedDefaultValue(
             function=lambda config, proj: proj.default_auto_var_init,
-            as_string=lambda c: c.default_auto_var_init.value,
+            as_string=lambda c, _: c.default_auto_var_init.value,
         ),
         kind=AutoVarInit,
         help="Whether to initialize all local variables (currently only supported when compiling with clang)",
@@ -700,7 +695,7 @@ class Project(SimpleProject):
     git_revision = OptionalStringConfigOption(
         "git-revision",
         metavar="REVISION",
-        extra_condition=lambda cls: isinstance(getattr(cls, "repository", None), GitRepository),
+        extra_condition=lambda cls, _: isinstance(getattr(cls, "repository", None), GitRepository),
         help="The git revision to checkout prior to building. Useful if "
         "HEAD is broken for one project but you still want to update the other projects.",
     )
@@ -708,10 +703,10 @@ class Project(SimpleProject):
         "repository",
         default=ComputedDefaultValue(
             function=lambda config, project: project.repository.url,
-            as_string=lambda cls: cls.repository.url,
+            as_string=lambda cls, _: cls.repository.url,
         ),
         disabled_default=None,
-        extra_condition=lambda cls: (
+        extra_condition=lambda cls, _: (
             isinstance(getattr(cls, "repository", None), GitRepository) and "git_revision" in cls._local_config_options
         ),
         metavar="REPOSITORY",
@@ -721,14 +716,14 @@ class Project(SimpleProject):
         "use-lto",
         default=ComputedDefaultValue(
             function=lambda config, project: project.lto_by_default,
-            as_string=lambda cls: str(cls.lto_by_default),
+            as_string=lambda cls, _: str(cls.lto_by_default),
         ),
         help="Build with link-time optimization (LTO)",
     )
     use_cfi = BoolConfigOption(
         "use-cfi",
         default=False,
-        extra_condition=lambda cls: not cls.get_crosscompile_target().is_cheri_purecap(),
+        extra_condition=lambda cls, xtarget: not xtarget.is_cheri_purecap(),
         help="Build with LLVM CFI (requires LTO)",
     )
     _linkage = EnumConfigOption(
@@ -741,7 +736,7 @@ class Project(SimpleProject):
         "build-type",
         default=ComputedDefaultValue(
             function=lambda config, project: project.default_build_type,
-            as_string=lambda cls: cls.default_build_type.name.lower(),
+            as_string=lambda cls, _: cls.default_build_type.name.lower(),
         ),
         kind=BuildType,
         enum_choice_strings=supported_build_type_strings,
@@ -752,10 +747,10 @@ class Project(SimpleProject):
         "build-tests",
         default=ComputedDefaultValue(
             function=lambda config, project: project.default_build_tests,
-            as_string=lambda cls: str(cls.default_build_tests),
+            as_string=lambda cls, _: str(cls.default_build_tests),
         ),
         disabled_default=False,
-        extra_condition=lambda cls: cls.has_optional_tests,
+        extra_condition=lambda cls, _: cls.has_optional_tests,
         show_help=lambda cls: cls.show_optional_tests_in_help,
         help="Build the tests",
     )

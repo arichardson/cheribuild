@@ -258,6 +258,7 @@ class CommandLineConfigOption(ConfigOptionBase[T]):
         value_type: "Union[type[T], Callable[[Any], T]]",
         _owning_class,
         *,
+        _xtarget: Any = None,
         _loader: "JsonAndCommandLineConfigLoader",
         help_hidden: bool,
         group: "Optional[argparse._ArgumentGroup]",
@@ -273,6 +274,7 @@ class CommandLineConfigOption(ConfigOptionBase[T]):
             default,
             value_type,
             _owning_class,
+            _xtarget=_xtarget,
             _loader=_loader,
             _fallback_names=_fallback_names,
             _legacy_alias_names=_legacy_alias_names,
@@ -284,9 +286,9 @@ class CommandLineConfigOption(ConfigOptionBase[T]):
             kwargs["help"] = argparse.SUPPRESS
         if isinstance(default, ComputedDefaultValue):
             if _loader.is_generating_readme:
-                self.default_str = default.get_as_readme_string(_owning_class)
+                self.default_str = default.get_as_readme_string(_owning_class, _xtarget)
             else:
-                self.default_str = default.get_as_string(_owning_class)
+                self.default_str = default.get_as_string(_owning_class, _xtarget)
         elif default is not None:
             if isinstance(default, Enum) or isinstance(value_type, _EnumArgparseType):
                 # allow append

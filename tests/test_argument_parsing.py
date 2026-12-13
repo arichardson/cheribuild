@@ -415,12 +415,8 @@ def test_cross_compile_project_inherits():
 
     # Check that project name is the same:
     assert qtbase_riscv.default_directory_basename == qtbase_native.default_directory_basename
-    # These classes were generated:
-    # noinspection PyUnresolvedReferences
-    assert qtbase_native.synthetic_base == qtbase_class
-    # noinspection PyUnresolvedReferences
-    assert qtbase_riscv.synthetic_base == qtbase_class
-    assert not hasattr(qtbase_class, "synthetic_base")
+    assert qtbase_native.__class__ is qtbase_class
+    assert qtbase_riscv.__class__ is qtbase_class
 
     # Now check a property that should be inherited:
     _parse_arguments(["--qtbase-native/build-tests"])
@@ -507,10 +503,8 @@ def test_cheribsd_purecap_inherits_config_from_cheribsd():
     assert cheribsd_riscv.default_directory_basename == cheribsd_riscv_hybrid.default_directory_basename
     assert cheribsd_riscv_hybrid.default_directory_basename == cheribsd_riscv_purecap.default_directory_basename
 
-    # noinspection PyUnresolvedReferences
-    assert cheribsd_riscv_hybrid.synthetic_base == cheribsd_class
-    # noinspection PyUnresolvedReferences
-    assert cheribsd_riscv_purecap.synthetic_base == cheribsd_class
+    assert cheribsd_riscv_hybrid.__class__ is cheribsd_class
+    assert cheribsd_riscv_purecap.__class__ is cheribsd_class
 
     _parse_arguments(["--cheribsd-riscv64/debug-kernel"])
     assert not cheribsd_riscv_purecap.debug_kernel, "cheribsd-purecap debug-kernel should default to false"
@@ -1329,7 +1323,7 @@ def test_mfs_root_kernel_config_options():
         attr
         for attr, opt in project._local_config_options.items()
         if isinstance(inspect.getattr_static(project, attr), PerProjectConfigOption)
-        and opt._get_handle(project.__class__) is not None
+        and opt._get_handle(project.__class__, project.crosscompile_target) is not None
     ]
     config_options.sort()
     assert config_options == [
@@ -1720,3 +1714,16 @@ def test_freebsd_with_default_options_build_dir_no_overlap():
     # Assert the exact build directories
     assert freebsd.build_dir.name == "freebsd-riscv64-build"
     assert freebsd_default_options.build_dir.name == "freebsd-with-default-options-riscv64-build"
+
+
+def test_get_config_option_value():
+    from pycheribuild.__main__ import get_config_option_value
+
+    config = _parse_arguments(["--source-root=/custom/src", "--cheribsd-riscv64-purecap/build-fpga-kernels"])
+    assert get_config_option_value(config.loader.option_handles["source-root"], config) == Path("/custom/src")
+    assert (
+        get_config_option_value(config.loader.option_handles["cheribsd-riscv64-purecap/build-fpga-kernels"], config)
+        is True
+    )
+    with pytest.raises(LookupError, match="cannot be queried since it is a generic fallback value"):
+        get_config_option_value(config.loader.option_handles["cheribsd/build-fpga-kernels"], config)

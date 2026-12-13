@@ -138,37 +138,54 @@ class PerProjectConfigOption(typing.Generic[T]):
         self._disabled_default = disabled_default
         self._help = help
         self._kind = kind
-        self.extra_condition = kwargs.pop("extra_condition", None)
+        self.extra_condition: Optional[Callable[[type[SimpleProjectBase], CrossCompileTarget], bool]] = kwargs.pop(
+            "extra_condition", None
+        )
         self._kwargs = kwargs
-        self._handles: dict[type[SimpleProjectBase], ConfigOptionHandle[T]] = {}
+        self._handles: dict[tuple[type[SimpleProjectBase], CrossCompileTarget], ConfigOptionHandle[T]] = {}
 
-    def _get_handle(self, owner: "type[SimpleProjectBase]") -> "Optional[ConfigOptionHandle[T]]":
-        return self._handles.get(owner)
+    def _check_extra_condition(self, owner: "type[SimpleProjectBase]", xtarget: CrossCompileTarget) -> bool:
+        if self.extra_condition is None:
+            return True
+        return self.extra_condition(owner, xtarget)
 
-    def register_config_option(self, owner: "type[SimpleProjectBase]", **kwargs) -> "Optional[ConfigOptionHandle[T]]":
-        if self.extra_condition is not None and not self.extra_condition(owner):
-            self._handles.pop(owner, None)
+    def _get_handle(
+        self, owner: "type[SimpleProjectBase]", xtarget: CrossCompileTarget
+    ) -> "Optional[ConfigOptionHandle[T]]":
+        return self._handles.get((owner, xtarget))
+
+    def register_config_option(
+        self, owner: "type[SimpleProjectBase]", xtarget: CrossCompileTarget, **kwargs
+    ) -> "Optional[ConfigOptionHandle[T]]":
+        if not self._check_extra_condition(owner, xtarget):
+            self._handles.pop((owner, xtarget), None)
             return None
         reg_kwargs = {**self._kwargs, **kwargs}
         show_help = reg_kwargs.get("show_help", False)
         if callable(show_help):
             reg_kwargs["show_help"] = show_help(owner)
         handle = owner._add_config_option(
-            self._name, default=self._default, help=self._help, kind=self._kind, **reg_kwargs
+            self._name,
+            default=self._default,
+            help=self._help,
+            kind=self._kind,
+            xtarget=xtarget,
+            **reg_kwargs,
         )
         if handle is not None:
-            self._handles[owner] = handle
+            self._handles[(owner, xtarget)] = handle
         else:
-            self._handles.pop(owner, None)
+            self._handles.pop((owner, xtarget), None)
         return handle
 
     def __get__(self, instance: "Optional[SimpleProjectBase]", owner: "type[SimpleProjectBase]") -> T:
         if instance is None:
             return typing.cast(T, self)
-        handle = self._handles.get(owner)
+        xtarget = instance.crosscompile_target
+        handle = self._get_handle(owner, xtarget)
         if handle is not None:
             return handle.__get__(instance, owner)
-        is_disabled = self.extra_condition is not None and not self.extra_condition(owner)
+        is_disabled = not self._check_extra_condition(owner, xtarget)
         if is_disabled or owner._config_loader.is_completing_arguments:
             val = (
                 self._disabled_default
@@ -496,7 +513,7 @@ class SimpleProjectBase(AbstractProject, ABC):
         return ("_xtarget",)
 
     def all_dependency_names(self, config: CheriConfig) -> "list[str]":
-        assert self._xtarget is not None
+        assert self.crosscompile_target is not None
         if self._cached_full_deps is None:
             self._cache_full_dependencies(config)
         return [t.name for t in self.cached_full_dependencies()]
@@ -608,7 +625,7 @@ class SimpleProjectBase(AbstractProject, ABC):
             yield dep_target
 
     def is_exact_instance(self, class_type: "type[typing.Any]") -> bool:
-        if self.__class__ == class_type or getattr(self, "synthetic_base", object) == class_type:
+        if self.__class__ == class_type:
             self.verbose_print(self, "is exact instance of", class_type)
             return True
         else:
@@ -638,7 +655,7 @@ class SimpleProjectBase(AbstractProject, ABC):
         dependency_chain: "Optional[list[SimpleProjectBase]]" = None,
         include_sdk_dependencies: bool,
     ) -> "list[Target]":
-        assert self._xtarget is not None, self
+        assert self.crosscompile_target is not None, self
         if not include_dependencies:
             return []
         new_dependency_chain: list[SimpleProjectBase]
@@ -721,10 +738,7 @@ class SimpleProjectBase(AbstractProject, ABC):
     ) -> "typing.Self":
         if cross_target is None:
             cross_target = caller.crosscompile_target
-        root_class = getattr(cls, "synthetic_base", cls)
-        target = target_manager.get_target(
-            root_class.target, required_arch=cross_target, config=caller.config, caller=caller
-        )
+        target = target_manager.get_target(cls.target, required_arch=cross_target, config=caller.config, caller=caller)
         # noinspection PyProtectedMember
         result = target._get_or_create_project_no_setup(cross_target, caller.config, caller=caller)
         assert isinstance(result, SimpleProjectBase)
@@ -759,13 +773,7 @@ class SimpleProjectBase(AbstractProject, ABC):
         config: CheriConfig,
         caller: "Optional[AbstractProject]" = None,
     ) -> "typing.Self":
-        # Also need to handle calling self.get_instance_for_cross_target() on a target-specific instance
-        # In that case cls.target returns e.g. foo-mips, etc. and target_manager will always return the MIPS version
-        # which is not what we want if there is an explicit cross_target
-        root_class = getattr(cls, "synthetic_base", cls)
-        return typing.cast(
-            "typing.Self", cls.get_instance_for_target_name(root_class.target, cross_target, config, caller)
-        )
+        return typing.cast("typing.Self", cls.get_instance_for_target_name(cls.target, cross_target, config, caller))
 
     def get_host_triple(self) -> str:
         compiler = self.get_compiler_info(self.host_CC)
@@ -901,49 +909,28 @@ class SimpleProjectBase(AbstractProject, ABC):
 
     @classmethod
     def get_target_name(cls, arch: Optional[CrossCompileTarget] = None) -> str:
-        base_class: type[typing.Self] = getattr(cls, "synthetic_base", cls)
         if arch is None:
             arch = cls._xtarget
-        supported_archs = base_class.supported_architectures()
+        supported_archs = cls.supported_architectures()
         if arch is not None and arch not in supported_archs:
-            raise LookupError(f"Invalid arch {arch} for target {base_class.target}")
-        if arch is None or (not base_class._always_add_suffixed_targets and len(supported_archs) == 1):
-            return base_class.target
-        if base_class.custom_target_name is not None:
-            return base_class.custom_target_name(base_class.target, arch)
-        if base_class.include_os_in_target_suffix:
-            return base_class.target + "-" + arch.generic_target_suffix
+            raise LookupError(f"Invalid arch {arch} for target {cls.target}")
+        if arch is None or (not cls._always_add_suffixed_targets and len(supported_archs) == 1):
+            return cls.target
+        if cls.custom_target_name is not None:
+            return cls.custom_target_name(cls.target, arch)
+        if cls.include_os_in_target_suffix:
+            return cls.target + "-" + arch.generic_target_suffix
         # Don't add the OS name to the target suffixed when building the OS: we want the target
         # to be called freebsd-amd64 and not freebsd-freebsd-amd64.
-        return base_class.target + "-" + arch.base_target_suffix
+        return cls.target + "-" + arch.base_target_suffix
 
     @classmethod
-    def get_class_for_target(cls, arch: CrossCompileTarget) -> "type[typing.Self]":
-        base_class: type[typing.Self] = getattr(cls, "synthetic_base", cls)
-        result = cls.get_class_for_target_name(base_class.target, arch)
-        assert issubclass(result, base_class)
-        return result
-
-    @classmethod
-    def get_class_for_target_name(cls, name: str, arch: Optional[CrossCompileTarget]) -> "type[typing.Self]":
+    def get_class_for_target_name(cls, name: str, arch: Optional[CrossCompileTarget] = None) -> "type[typing.Self]":
         target = target_manager.get_target_raw(name)
-        if isinstance(target, MultiArchTarget):
-            # check for exact match
-            if target.target_arch is arch:
-                return typing.cast("type[typing.Self]", target.project_class)
-            # Otherwise fall back to the target alias and find the matching one
-            target = target.base_target
-        if isinstance(target, MultiArchTargetAlias):
-            if arch is None:
-                return typing.cast("type[typing.Self]", target.project_class)
-            for t in target.derived_targets:
-                if t.target_arch is arch:
-                    return typing.cast("type[typing.Self]", t.project_class)
-        elif isinstance(target, Target):
-            # single architecture target
-            result = target.project_class
-            if arch is None or result._xtarget is arch:
-                return typing.cast("type[typing.Self]", result)
+        result = target.project_class
+        assert issubclass(result, cls)
+        if arch is None or arch in result.supported_architectures():
+            return result
         raise LookupError(f"Invalid arch {arch} for target {name}")
 
     @property
@@ -998,17 +985,17 @@ class SimpleProjectBase(AbstractProject, ABC):
     def commandline_to_str(args: "typing.Iterable[Union[str,Path]]") -> str:
         return commandline_to_str(args)
 
-    @classmethod
-    def _get_config_option_handle(cls, option: str) -> ConfigOptionHandle:
-        attr = cls._local_config_options.get(option)
+    def _get_config_option_handle(self, option: str) -> ConfigOptionHandle:
+        attr = self._local_config_options.get(option)
         assert isinstance(attr, PerProjectConfigOption), f"Expected PerProjectConfigOption for {option}, got {attr}"
-        handle = attr._get_handle(cls)
-        assert handle is not None, f"Option {option} was not registered on {cls}"
+        handle = attr._get_handle(self.__class__, self.crosscompile_target)
+        assert handle is not None, (
+            f"Option {option} was not registered on {self.__class__} for {self.crosscompile_target}"
+        )
         return handle
 
-    @classmethod
-    def get_config_option_name(cls, option: str) -> str:
-        return cls._get_config_option_handle(option).full_option_name
+    def get_config_option_name(self, option: str) -> str:
+        return self._get_config_option_handle(option).full_option_name
 
     @classmethod
     def _add_config_option(
@@ -1017,6 +1004,7 @@ class SimpleProjectBase(AbstractProject, ABC):
         *,
         kind: "Union[type[T], Callable[[str], T]]" = str,
         default: "Union[ComputedDefaultValue[T], Callable[[CheriConfig, SimpleProject], T], T]",
+        xtarget: CrossCompileTarget,
         show_help=False,
         altname: "Optional[str]" = None,
         only_add_for_targets: "Optional[tuple[CrossCompileTarget, ...]]" = None,
@@ -1025,10 +1013,12 @@ class SimpleProjectBase(AbstractProject, ABC):
         use_default_fallback_config_names=True,
         **kwargs,
     ) -> "Optional[ConfigOptionHandle[T]]":
-        fullname = cls.target + "/" + name
+        is_multiarch = cls._always_add_suffixed_targets or len(cls.supported_architectures()) > 1
+        target_name = cls.get_target_name(xtarget)
+        fullname = target_name + "/" + name
         # We abuse shortname to implement altname
         if altname is not None:
-            shortname = "-" + cls.target + "/" + altname
+            shortname = "-" + target_name + "/" + altname
         else:
             shortname = None
 
@@ -1039,20 +1029,18 @@ class SimpleProjectBase(AbstractProject, ABC):
         # Hide stuff like --foo/install-directory from --help
         help_hidden = not show_help
 
-        group = cls._config_loader.get_target_option_group(cls.target)
+        group = cls._config_loader.get_target_option_group(target_name)
         if cls.hide_options_from_help:
             help_hidden = True
-        synthetic_base = getattr(cls, "synthetic_base", None)
         fallback_name_base = None
-        if synthetic_base is not None:
+        if is_multiarch:
             # Don't show the help options for qtbase-mips64/qtbase-native/qtbase-riscv64 in default --help output, the
             # base version is enough. They will still be included in --help-all
             help_hidden = True
-            fallback_name_base = synthetic_base.target
+            fallback_name_base = cls.target
 
         if only_add_for_targets is not None:
             # Some config options only apply to certain targets -> add them to those targets and the generic one
-            target = cls._xtarget
             # If we are adding to the base class or the target is not in the list, emit a warning
             if not _allow_unknown_targets:
                 for t in only_add_for_targets:
@@ -1063,7 +1051,7 @@ class SimpleProjectBase(AbstractProject, ABC):
                         + " not in "
                         + str(cls.supported_architectures())
                     )
-            if target is not None and target not in only_add_for_targets and not typing.TYPE_CHECKING:
+            if xtarget not in only_add_for_targets and not typing.TYPE_CHECKING:
                 kwargs["option_cls"] = DefaultValueOnlyConfigOption
                 kwargs["fallback_replaceable"] = True
 
@@ -1075,7 +1063,7 @@ class SimpleProjectBase(AbstractProject, ABC):
         # For targets such as cheribsd-mfs-root-kernel to fall back to checking the value of the option for cheribsd
         extra_fallback_class = getattr(cls, "_config_inherits_from", None)
         if callable(use_default_fallback_config_names):
-            use_default_fallback_config_names = use_default_fallback_config_names(cls)
+            use_default_fallback_config_names = use_default_fallback_config_names(cls, xtarget)
         if use_default_fallback_config_names and (fallback_name_base or extra_fallback_class is not None):
             if fallback_name_base:
                 fallback_config_names.append(fallback_name_base + "/" + name)
@@ -1084,12 +1072,15 @@ class SimpleProjectBase(AbstractProject, ABC):
                 # Next add both cheribsd-<suffix> and cheribsd (in that order) so that cheribsd-mfs-root-kernel/...
                 # overrides the cheribsd defaults.
                 assert issubclass(extra_fallback_class, SimpleProject), extra_fallback_class
-                if cls._xtarget is not None:
-                    fallback_config_names.append(extra_fallback_class.get_target_name(cls._xtarget) + "/" + name)
+                fallback_config_names.append(extra_fallback_class.get_target_name(xtarget) + "/" + name)
                 fallback_config_names.append(extra_fallback_class.target + "/" + name)
         if extra_fallback_config_names:
             fallback_config_names.extend(extra_fallback_config_names)
-        legacy_alias_target_names = [tgt + "/" + name for tgt in cls.__dict__.get("_config_file_aliases", tuple())]
+        tgt_obj = target_manager._all_targets.get(target_name)
+        config_file_aliases = (
+            tgt_obj._config_file_aliases if tgt_obj is not None else cls.__dict__.get("_config_file_aliases", tuple())
+        )
+        legacy_alias_target_names = [tgt + "/" + name for tgt in config_file_aliases]
         return typing.cast(
             ConfigOptionHandle[T],
             cls._config_loader.add_option(
@@ -1098,6 +1089,7 @@ class SimpleProjectBase(AbstractProject, ABC):
                 type=kind,
                 default=default,
                 _owning_class=cls,
+                _xtarget=xtarget,
                 group=group,
                 help_hidden=help_hidden,
                 _fallback_names=fallback_config_names,
@@ -1112,19 +1104,26 @@ class SimpleProjectBase(AbstractProject, ABC):
         help="Override --clean/--no-clean for this target only",
     )
 
-    _config_options_set: "ClassVar[set[type[SimpleProjectBase]]]" = set()
+    _config_options_set: "ClassVar[set[tuple[type[SimpleProjectBase], CrossCompileTarget]]]" = set()
 
     @classmethod
     @final
-    def setup_config_options(cls) -> None:
-        # assert cls not in cls._config_options_set, "Setup called twice?"
-        cls._config_options_set.add(cls)
+    def setup_config_options(cls, xtarget: Optional[CrossCompileTarget] = None) -> None:
+        if xtarget is None:
+            xtarget = cls._xtarget
+            if xtarget is None and not cls._always_add_suffixed_targets and len(cls.supported_architectures()) == 1:
+                xtarget = cls.supported_architectures()[0]
+        assert xtarget is not None, f"Cannot call setup_config_options() on {cls} without xtarget"
+        # assert (cls, xtarget) not in cls._config_options_set, "Setup called twice?"
+        cls._config_options_set.add((cls, xtarget))
         for v in cls._local_config_options.values():
-            v.register_config_option(cls)
+            v.register_config_option(cls, xtarget)
 
     def __init__(self, config: CheriConfig, *, crosscompile_target: CrossCompileTarget) -> None:
         assert crosscompile_target is not None, "Placeholder class should not be instantiated: " + repr(self)
         super().__init__(config, crosscompile_target=crosscompile_target)
+        if "target" not in self.__dict__ and crosscompile_target in self.supported_architectures():
+            self.target = self.get_target_name(crosscompile_target)
         self.target_info = crosscompile_target.create_target_info(self)
         self._system_deps_checked = False
         self._last_stdout_line_can_be_overwritten = False
@@ -1136,7 +1135,7 @@ class SimpleProjectBase(AbstractProject, ABC):
         # Check that the target actually exists
         tgt = target_manager.get_target(cheribuild_target, config=self.config, caller=self)
         # And check that it's a native target:
-        if not tgt.project_class.get_crosscompile_target().is_native():
+        if not tgt.xtarget.is_native():
             self.fatal(
                 "add_required_*() should use a native cheribuild target and not ",
                 cheribuild_target,
@@ -1728,15 +1727,14 @@ class ProjectSubclassDefinitionHook(ABCMeta):
     def __init__(cls, name: str, bases: "tuple[type, ...]", clsdict: "dict[str, typing.Any]", **kwargs) -> None:
         super().__init__(name, bases, clsdict, **kwargs)
         assert issubclass(cls, SimpleProjectBase)
-        if "synthetic_base" not in clsdict:
-            local_opts: dict[str, PerProjectConfigOption] = {}
-            for base in reversed(cls.__mro__):
-                for k, v in base.__dict__.items():
-                    if isinstance(v, PerProjectConfigOption):
-                        local_opts[k] = v
-                    elif k in local_opts:
-                        del local_opts[k]
-            cls._local_config_options = MappingProxyType(local_opts)
+        local_opts: dict[str, PerProjectConfigOption] = {}
+        for base in reversed(cls.__mro__):
+            for k, v in base.__dict__.items():
+                if isinstance(v, PerProjectConfigOption):
+                    local_opts[k] = v
+                elif k in local_opts:
+                    del local_opts[k]
+        cls._local_config_options = MappingProxyType(local_opts)
         if clsdict.get("do_not_add_to_targets") is not None:
             if clsdict.get("do_not_add_to_targets") is True:
                 return  # if do_not_add_to_targets is defined within the class we skip it
@@ -1799,47 +1797,53 @@ class ProjectSubclassDefinitionHook(ABCMeta):
                 target_manager.add_target_for_config_options_only(base_target)
 
             assert cls._xtarget is None, "Should not be set!"
-            # assert cls._should_not_be_instantiated, "multiarch base classes should not be instantiated"
+            cls._should_not_be_instantiated = False
             for arch in supported_archs:
                 assert isinstance(arch, CrossCompileTarget)
-                # create a new class to ensure different build dirs and config name strings
                 new_name = cls.get_target_name(arch)
-                new_dict = cls.__dict__.copy()
-                new_dict["_xtarget"] = arch
-                new_dict["_should_not_be_instantiated"] = False  # unlike the subclass we can instantiate these
-                new_dict["do_not_add_to_targets"] = True  # We are already adding it here
-                new_dict["target"] = new_name
-                new_dict["synthetic_base"] = cls  # We are already adding it here
-                new_cls = typing.cast(
-                    type[SimpleProjectBase],
-                    type(cls.__name__ + "_" + arch.name, (cls, *cls.__bases__), new_dict),
-                )
-                assert issubclass(new_cls, SimpleProjectBase)
-                target_manager.add_target(MultiArchTarget(new_name, new_cls, arch, base_target))
+                config_file_aliases = cls.__dict__.get("_config_file_aliases", ())
                 # Handle old names for FreeBSD/CheriBSD targets in the config file:
                 if arch.target_info_cls.is_freebsd() and not arch.target_info_cls.is_native():
                     if arch.target_info_cls.is_cheribsd():
                         if arch.is_hybrid_or_purecap_cheri([CPUArchitecture.MIPS64]):
-                            new_cls._config_file_aliases += (replace_one(new_name, "-mips64-", "-mips-"),)
+                            config_file_aliases += (replace_one(new_name, "-mips64-", "-mips-"),)
                         elif arch.is_mips(include_purecap=False):
-                            new_cls._config_file_aliases += (replace_one(new_name, "-mips64", "-mips-nocheri"),)
+                            config_file_aliases += (replace_one(new_name, "-mips64", "-mips-nocheri"),)
                     else:
                         # FreeBSD target suffixes have also changed over time
                         if arch.is_mips(include_purecap=False):
-                            new_cls._config_file_aliases += (replace_one(new_name, "-mips64", "-mips"),)
+                            config_file_aliases += (replace_one(new_name, "-mips64", "-mips"),)
                         elif arch.is_x86_64(include_purecap=False):
-                            new_cls._config_file_aliases += (
+                            config_file_aliases += (
                                 replace_one(new_name, "-amd64", "-x86"),
                                 replace_one(new_name, "-amd64", "-x86_64"),
                             )
-                if len(set(new_cls._config_file_aliases)) != len(new_cls._config_file_aliases):
-                    raise ValueError(f"Duplicate aliases for {new_name}: {new_cls._config_file_aliases}")
+                if config_file_aliases and len(set(config_file_aliases)) != len(config_file_aliases):
+                    raise ValueError(f"Duplicate aliases for {new_name}: {config_file_aliases}")
+                target_manager.add_target(
+                    MultiArchTarget(
+                        new_name,
+                        typing.cast("type[AbstractProject]", cls),
+                        arch,
+                        base_target,
+                        config_file_aliases=config_file_aliases,
+                    )
+                )
         else:
             assert len(supported_archs) == 1
             # Only one target is supported:
             cls._xtarget = supported_archs[0]
             cls._should_not_be_instantiated = False  # can be instantiated
-            target_manager.add_target(Target(target_name, typing.cast("type[AbstractProject]", cls)))
+            config_file_aliases = cls.__dict__.get("_config_file_aliases", ())
+            if config_file_aliases and len(set(config_file_aliases)) != len(config_file_aliases):
+                raise ValueError(f"Duplicate aliases for {target_name}: {config_file_aliases}")
+            target_manager.add_target(
+                Target(
+                    target_name,
+                    typing.cast("type[AbstractProject]", cls),
+                    config_file_aliases=config_file_aliases,
+                )
+            )
         # print("Adding target", target_name, "with deps:", cls.dependencies)
 
 
@@ -1854,14 +1858,13 @@ class SimpleProject(SimpleProjectBase, metaclass=ProjectSubclassDefinitionHook):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         assert not self._should_not_be_instantiated, "Should not have instantiated " + self.__class__.__name__
-        assert self.__class__ in self._config_options_set, "Forgot to call setup_config_options()? " + str(
-            self.__class__
+        assert (self.__class__, self.crosscompile_target) in self._config_options_set, (
+            "Forgot to call setup_config_options()? " + str(self.__class__)
         )
 
 
 class FakeProject(SimpleProjectBase):
     def __init__(self, config: CheriConfig, *, crosscompile_target: CrossCompileTarget):
-        self._xtarget = crosscompile_target
         super().__init__(config, crosscompile_target=crosscompile_target)
 
     def process(self):

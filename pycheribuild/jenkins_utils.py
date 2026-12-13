@@ -86,62 +86,60 @@ def jenkins_override_install_dirs_hack(cheri_config: CheriConfig, install_prefix
         return Path(f"{root_dir}{install_prefix}")
 
     # Save original class-level defaults to restore them later
-    original_fns = {}
-    for target in all_targets:
-        cls = target.project_class
-        if "_default_install_dir_fn" in cls.__dict__:
-            original_fns[cls] = cls.__dict__["_default_install_dir_fn"]
+    unique_classes = list(dict.fromkeys(target.project_class for target in all_targets))
+    original_fns = {
+        cls: cls.__dict__["_default_install_dir_fn"]
+        for cls in unique_classes
+        if "_default_install_dir_fn" in cls.__dict__
+    }
 
-    for target in all_targets:
-        cls = target.project_class
-        root_str = "$SYSROOT" if target in sysroot_targets else "$OUTPUT_ROOT"
-        cls._default_install_dir_fn = ComputedDefaultValue(
-            function=lambda config, p: expected_install_path(p, target),
-            as_string=root_str + str(expected_install_prefix(target)),
-        )
-
-    Target.instantiating_targets_should_warn = False
-    # Now that we have set the _install_dir member, override the prefix/destdir after instantiating.
-    for target in all_targets:
-        # noinspection PyProtectedMember
-        project = target._get_or_create_project_no_setup(None, cheri_config, caller=None)
-        assert isinstance(project, Project)
-        # noinspection PyProtectedMember
-        i = project._get_config_option_handle("_install_dir")._get_option()
-        assert isinstance(i, CommandLineConfigOption)
-        # But don't change it if it was specified on the command line. Note: This also does the config
-        # inheritance: i.e. setting --cheribsd/install-dir will also affect cheribsd-cheri/cheribsd-mips
-        # noinspection PyTypeChecker
-        cls = target.project_class
-        try:
-            from_cmdline: Optional[Path] = i.load_option(cheri_config, cls, cls, raise_err_if_default=True)
-        except ValueError:
-            from_cmdline = None
-        if from_cmdline is not None:
-            status_update("Install directory for", cls.target, "was specified on commandline:", from_cmdline)
-            project._install_dir = from_cmdline
-        else:
-            project._install_dir = expected_install_root(project, target)
-            project._check_install_dir_conflict = False
-            # Using "/" as the install prefix results inconsistently prefixing some paths with '/usr/'.
-            # To avoid this, just use the full install path as the prefix.
-            if expected_install_prefix(target) == Path("/"):
-                project._install_prefix = expected_install_path(project, target)
-                project.destdir = Path("/")
-            else:
-                project._install_prefix = expected_install_prefix(target)
-                project.destdir = expected_install_root(project, target)
-            assert project.real_install_root_dir == expected_install_path(project, target)
-        assert isinstance(inspect.getattr_static(project, "_install_dir"), Path)
+    override_fn = ComputedDefaultValue(
+        function=lambda config, p: expected_install_path(p, target_manager.get_target_raw(p.target)),
+        as_string="",
+    )
+    for cls in unique_classes:
+        cls._default_install_dir_fn = override_fn
 
     try:
+        Target.instantiating_targets_should_warn = False
+        # Now that we have set the _install_dir member, override the prefix/destdir after instantiating.
+        for target in all_targets:
+            # noinspection PyProtectedMember
+            project = target._get_or_create_project_no_setup(None, cheri_config, caller=None)
+            assert isinstance(project, Project)
+            # noinspection PyProtectedMember
+            i = project._get_config_option_handle("_install_dir")._get_option()
+            assert isinstance(i, CommandLineConfigOption)
+            # But don't change it if it was specified on the command line. Note: This also does the config
+            # inheritance: i.e. setting --cheribsd/install-dir will also affect cheribsd-cheri/cheribsd-mips
+            # noinspection PyTypeChecker
+            cls = target.project_class
+            try:
+                from_cmdline: Optional[Path] = i.load_option(cheri_config, cls, cls, raise_err_if_default=True)
+            except ValueError:
+                from_cmdline = None
+            if from_cmdline is not None:
+                status_update("Install directory for", target.name, "was specified on commandline:", from_cmdline)
+                project._install_dir = from_cmdline
+            else:
+                project._install_dir = expected_install_root(project, target)
+                project._check_install_dir_conflict = False
+                # Using "/" as the install prefix results inconsistently prefixing some paths with '/usr/'.
+                # To avoid this, just use the full install path as the prefix.
+                if expected_install_prefix(target) == Path("/"):
+                    project._install_prefix = expected_install_path(project, target)
+                    project.destdir = Path("/")
+                else:
+                    project._install_prefix = expected_install_prefix(target)
+                    project.destdir = expected_install_root(project, target)
+                assert project.real_install_root_dir == expected_install_path(project, target)
+            assert isinstance(inspect.getattr_static(project, "_install_dir"), Path)
+
         yield
     finally:
         # Restore original class-level defaults to avoid test pollution
-        for target in all_targets:
-            cls = target.project_class
+        for cls in unique_classes:
             if cls in original_fns:
                 cls._default_install_dir_fn = original_fns[cls]
-            else:
-                if "_default_install_dir_fn" in cls.__dict__:
-                    del cls._default_install_dir_fn
+            elif "_default_install_dir_fn" in cls.__dict__:
+                del cls._default_install_dir_fn

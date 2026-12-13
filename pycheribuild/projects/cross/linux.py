@@ -43,7 +43,7 @@ from ..run_qemu import LaunchQEMUBase
 from ..simple_project import StringConfigOption
 from ...config.chericonfig import CheriConfig
 from ...config.compilation_targets import CompilationTargets, LinuxGccTargetInfo
-from ...config.target_info import CPUArchitecture
+from ...config.target_info import CPUArchitecture, CrossCompileTarget
 from ...processutils import get_compiler_info
 from ...utils import OSInfo
 
@@ -398,8 +398,8 @@ class LaunchCheriAllianceLinuxDebian(LaunchQEMUBase):
         raise LookupError(f"Unsupported architecture: {self.crosscompile_target}")
 
     @classmethod
-    def default_ssh_port(cls) -> int:
-        return get_default_ssh_forwarding_port(cls.get_cross_target_index(cls._xtarget))
+    def default_ssh_port(cls, xtarget: CrossCompileTarget) -> int:
+        return get_default_ssh_forwarding_port(cls.get_cross_target_index(xtarget))
 
     def download_debian_disk_image(self) -> Path:
         image_date = "20260601"
@@ -454,7 +454,7 @@ class LaunchCheriAllianceLinuxMorelloDebian(LaunchCheriAllianceLinuxDebian):
     _supported_architectures = (CompilationTargets.CHERI_LINUX_MORELLO_PURECAP,)
 
     @classmethod
-    def default_ssh_port(cls) -> int:
+    def default_ssh_port(cls, xtarget: CrossCompileTarget) -> int:
         # Add 4 to avoid conflicting ssh port indices with parent class/targets
         return get_default_ssh_forwarding_port(4)
 

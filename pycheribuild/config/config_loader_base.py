@@ -168,6 +168,7 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
         type: "Union[type[T], Callable[[str], T]]" = str,
         default: "Union[ComputedDefaultValue[T], Optional[T], Callable[[_ConfigType, typing.Any], T]]",
         _owning_class: "Optional[type]" = None,
+        _xtarget: typing.Any = None,
         _fallback_names: "Optional[list[str]]" = None,
         option_cls: "Optional[type[ConfigOptionBase[T]]]" = None,
         replaceable=False,
@@ -195,7 +196,15 @@ class ConfigLoaderBase(typing.Generic[_ConfigType], ABC):
                         **kwargs,
                     )
         option = option_cls(
-            name, shortname, default, type, _owning_class, _loader=self, _fallback_names=_fallback_names, **kwargs
+            name,
+            shortname,
+            default,
+            type,
+            _owning_class,
+            _xtarget=_xtarget,
+            _loader=self,
+            _fallback_names=_fallback_names,
+            **kwargs,
         )
         if name in self.option_handles:
             self.option_handles[name]._replace_option(option, replaceable)
@@ -312,6 +321,7 @@ class ConfigOptionBase(AbstractConfigOption[T]):
         value_type: "Union[type[T], Callable[[typing.Any], T]]",
         _owning_class=None,
         *,
+        _xtarget: typing.Any = None,
         _loader: "Optional[ConfigLoaderBase]" = None,
         _fallback_names: "Optional[list[str]]" = None,
         _legacy_alias_names: "Optional[list[str]]" = None,

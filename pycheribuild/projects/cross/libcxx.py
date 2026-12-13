@@ -599,12 +599,12 @@ class _BuildLlvmRuntimes(CrossCompileCMakeProject):
 
     test_localhost_via_ssh = BoolConfigOption(
         "test-localhost-via-ssh",
-        extra_condition=lambda cls: cls._xtarget is not None and cls._xtarget.is_native(),
+        extra_condition=lambda cls, xtarget: xtarget.is_native(),
         help="Use the ssh.py executor for localhost (to check that it works correctly)",
     )
     test_against_running_qemu_instance = BoolConfigOption(
         "test-against-running-qemu-instance",
-        extra_condition=lambda cls: cls._xtarget is not None and cls._xtarget.target_info_cls.is_cheribsd(),
+        extra_condition=lambda cls, xtarget: xtarget.target_info_cls.is_cheribsd(),
         help="Run tests against a currently running QEMU instance using the ssh.py executor.",
     )
     qemu_test_jobs = IntConfigOption(

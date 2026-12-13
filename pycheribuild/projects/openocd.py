@@ -32,7 +32,7 @@ class BuildOpenOCDBase(AutotoolsProject):
     do_not_add_to_targets: bool = True  # base class only
     _default_install_dir_fn = ComputedDefaultValue(
         function=lambda config, project: config.output_root / project.target,
-        as_string=lambda cls: "$INSTALL_ROOT/" + cls.target,
+        as_string=lambda cls, _: "$INSTALL_ROOT/" + cls.target,
     )
 
     def setup(self):

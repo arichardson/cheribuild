@@ -32,7 +32,9 @@ from typing import Callable, Union
 
 T = typing.TypeVar("T")
 if typing.TYPE_CHECKING:  # no-combine
-    from ..config.target_info import AbstractProject
+    from typing import Optional  # no-combine
+
+    from ..config.target_info import AbstractProject, CrossCompileTarget  # no-combine
     from ..utils import ConfigBase  # no-combine
 
     ConfigTy = typing.TypeVar("ConfigTy", bound=ConfigBase)  # no-combine
@@ -43,20 +45,24 @@ class ComputedDefaultValue(typing.Generic[T]):
     def __init__(
         self,
         function: "Callable[[ConfigTy, ProjectTy], T]",
-        as_string: "Union[str, Callable[[type[ProjectTy]], str]]",
-        as_readme_string: "Union[str, Callable[[type[ProjectTy]], str], None]" = None,
+        as_string: "Union[str, Callable[[type[ProjectTy], Optional[CrossCompileTarget]], str]]",
+        as_readme_string: "Union[str, Callable[[type[ProjectTy], Optional[CrossCompileTarget]], str], None]" = None,
     ):
         self.function: Callable[[typing.Any, typing.Any], T] = function
-        self.as_string: Union[str, Callable[[typing.Any], str]] = as_string
-        self.as_readme_string: Union[str, Callable[[typing.Any], str], None] = as_readme_string
+        self.as_string: Union[str, Callable[[typing.Any, typing.Any], str]] = as_string
+        self.as_readme_string: Union[str, Callable[[typing.Any, typing.Any], str], None] = as_readme_string
 
-    def get_as_string(self, owner_cls: typing.Any) -> str:
-        return self.as_string if isinstance(self.as_string, str) else self.as_string(owner_cls)
+    def get_as_string(self, owner_cls: typing.Any, xtarget: typing.Any = None) -> str:
+        return self.as_string if isinstance(self.as_string, str) else self.as_string(owner_cls, xtarget)
 
-    def get_as_readme_string(self, owner_cls: typing.Any) -> str:
+    def get_as_readme_string(self, owner_cls: typing.Any, xtarget: typing.Any = None) -> str:
         if self.as_readme_string is None:
-            return self.get_as_string(owner_cls)
-        return self.as_readme_string if isinstance(self.as_readme_string, str) else self.as_readme_string(owner_cls)
+            return self.get_as_string(owner_cls, xtarget)
+        return (
+            self.as_readme_string
+            if isinstance(self.as_readme_string, str)
+            else self.as_readme_string(owner_cls, xtarget)
+        )
 
     @classmethod
     def from_class_attr(cls, attr_name: str) -> "ComputedDefaultValue[T]":
@@ -67,8 +73,8 @@ class ComputedDefaultValue(typing.Generic[T]):
 
         return cls(
             function=lambda config, proj: _get(proj)(config, proj),
-            as_string=lambda owner_cls: _get(owner_cls).get_as_string(owner_cls),
-            as_readme_string=lambda owner_cls: _get(owner_cls).get_as_readme_string(owner_cls),
+            as_string=lambda owner_cls, xtarget: _get(owner_cls).get_as_string(owner_cls, xtarget),
+            as_readme_string=lambda owner_cls, xtarget: _get(owner_cls).get_as_readme_string(owner_cls, xtarget),
         )
 
     def __call__(self, config, obj) -> T:

@@ -53,9 +53,10 @@ from .utils import (
 class Target:
     instantiating_targets_should_warn: bool = True
 
-    def __init__(self, name, _project_class: "type[AbstractProject]"):
+    def __init__(self, name, _project_class: "type[AbstractProject]", *, config_file_aliases: "tuple[str, ...]" = ()):
         self.name = name
         self._project_class = _project_class
+        self._config_file_aliases: tuple[str, ...] = config_file_aliases
         self.__project: Optional[AbstractProject] = None
         self._completed = False
         self._tests_have_run = False
@@ -75,6 +76,9 @@ class Target:
         result = self._project_class
         assert result._xtarget is not None
         return result._xtarget
+
+    def setup_config_options(self) -> None:
+        self.project_class.setup_config_options(self.xtarget)
 
     def get_real_target(
         self, cross_target: Optional[CrossCompileTarget], config, caller: "Union[AbstractProject, str]" = "<unknown>"
@@ -234,8 +238,10 @@ class MultiArchTarget(Target):
         project_class: "type[AbstractProject]",
         target_arch: "CrossCompileTarget",
         base_target: "MultiArchTargetAlias",
+        *,
+        config_file_aliases: "tuple[str, ...]" = (),
     ):
-        super().__init__(name, project_class)
+        super().__init__(name, project_class, config_file_aliases=config_file_aliases)
         assert target_arch is not None
         self.target_arch = target_arch
         self.base_target = base_target
@@ -284,8 +290,7 @@ class _TargetAliasBase(Target, metaclass=abc.ABCMeta):
             assert caller._init_called, "Cannot call this inside __init__()"
         tgt = self.get_real_target(cross_target, config)
         # Update the cross target
-        # noinspection PyProtectedMember
-        cross_target = tgt.project_class._xtarget
+        cross_target = tgt.xtarget
         assert cross_target is not None
         return tgt._get_or_create_project_no_setup(cross_target, config, caller)
 
@@ -345,12 +350,11 @@ class SimpleTargetAlias(_TargetAliasBase):
         super().__init__(name, real_cls)
         self.real_target_name = real_target_name
         # Add the alias name for config lookups so that old configs remain valid
-        # Note: we can't modify _config_file_aliases since otherwise we change it for all classes
-        config_aliases = real_cls.__dict__.get("_config_file_aliases", tuple())
+        config_aliases = self._real_target._config_file_aliases
         if self.name not in config_aliases:
-            real_cls._config_file_aliases = (*config_aliases, self.name)
-            if len(set(real_cls._config_file_aliases)) != len(real_cls._config_file_aliases):
-                raise ValueError(f"Duplicate aliases for {self.name}: {real_cls._config_file_aliases}")
+            self._real_target._config_file_aliases = (*config_aliases, self.name)
+            if len(set(self._real_target._config_file_aliases)) != len(self._real_target._config_file_aliases):
+                raise ValueError(f"Duplicate aliases for {self.name}: {self._real_target._config_file_aliases}")
 
     @property
     def xtarget(self):
@@ -412,7 +416,7 @@ class TargetManager:
         # https://stackoverflow.com/questions/13126727/how-is-super-in-python-3-implemented/28605694#28605694
         for tgt in self._all_targets.values():
             if not isinstance(tgt, _TargetAliasBase):
-                tgt.project_class.setup_config_options()
+                tgt.setup_config_options()
 
     @staticmethod
     def target_disabled_reason(target: Target, config: CheriConfig) -> Optional[str]:

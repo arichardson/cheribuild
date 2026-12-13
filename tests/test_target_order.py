@@ -29,7 +29,7 @@ from pycheribuild.projects.sdk import BuildCheriBSDSdk, BuildSdk
 from pycheribuild.projects.simple_project import SimpleProject
 from pycheribuild.projects.spike import RunCheriSpikeBase
 from pycheribuild.projects.syzkaller import BuildSyzkaller, RunSyzkaller
-from pycheribuild.targets import Target, target_manager
+from pycheribuild.targets import MultiArchTargetAlias, Target, target_manager
 
 # Make sure all projects are loaded so that target_manager gets populated
 load_all_projects()
@@ -467,29 +467,31 @@ def _qtbase_x11_deps(suffix, for_qtwebkit=False):
     return result
 
 
-def _avoid_native_qtbase_x11_deps():
-    # Avoid native X11 dependencies:
-    qtbase_native = target_manager.get_target_raw("qtbase-native").project_class
-    assert issubclass(qtbase_native, BuildQtBase)
-    qtbase_native.use_x11 = False
-    qtbase_native.use_opengl = False  # also pulls in some X11 deps right now
-    qtbase_native.minimal = True  # avoid all non-core deps to keep them the same across operating systems
+def _avoid_native_qtbase_x11_deps(monkeypatch: pytest.MonkeyPatch):
+    # Avoid native X11 dependencies. use-opengl also pulls in some X11 deps right now and minimal avoids all
+    # non-core deps to keep them the same across operating systems.
+    qtbase_native = target_manager.get_target_raw("qtbase-native")
+    for attr, value in (("use_x11", False), ("use_opengl", False), ("minimal", True)):
+        handle = inspect.getattr_static(BuildQtBase, attr)._get_handle(
+            qtbase_native.project_class, qtbase_native.xtarget
+        )
+        monkeypatch.setattr(handle._get_option(require_final=False), "default", value)
 
 
-def test_ksyntaxhighlighting_includes_native_dependency():
-    _avoid_native_qtbase_x11_deps()
+def test_ksyntaxhighlighting_includes_native_dependency(monkeypatch: pytest.MonkeyPatch):
+    _avoid_native_qtbase_x11_deps(monkeypatch)
     ksyntaxhighlighting_deps = _sort_targets(["ksyntaxhighlighting-amd64"], add_dependencies=True, skip_sdk=True)
     assert "ksyntaxhighlighting-native" in ksyntaxhighlighting_deps
 
 
-def test_webkit_cached_deps():
+def test_webkit_cached_deps(monkeypatch: pytest.MonkeyPatch):
     # regression test for a bug in caching deps
     target_manager.reset()
     config = copy.copy(setup_mock_chericonfig())
     config.skip_sdk = True
     config.include_toolchain_dependencies = False
     config.include_dependencies = True
-    _avoid_native_qtbase_x11_deps()
+    _avoid_native_qtbase_x11_deps(monkeypatch)
     Target.instantiating_targets_should_warn = False
 
     webkit_native = target_manager.get_target_raw("qtwebkit-native")._get_or_create_project_no_setup(
@@ -578,8 +580,8 @@ def test_gdb_cached_deps():
     ]
 
 
-def test_webkit_deps_2():
-    _avoid_native_qtbase_x11_deps()
+def test_webkit_deps_2(monkeypatch: pytest.MonkeyPatch):
+    _avoid_native_qtbase_x11_deps(monkeypatch)
 
     # SDK should not add new targets
     assert _sort_targets(["qtwebkit-native"], add_dependencies=True, skip_sdk=False) == [
@@ -737,14 +739,14 @@ def test_hybrid_targets(enable_hybrid_targets: bool):
     all_hybrid_targets = [
         x
         for x in target_manager.targets(config)
-        if x.project_class._xtarget and x.project_class._xtarget.is_cheri_hybrid()
+        if not isinstance(x, MultiArchTargetAlias) and x.xtarget.is_cheri_hybrid()
     ]
 
     def should_include_target(target: Target):
         cls = target.project_class
 
         # We allow hybrid for baremetal targets:
-        xtarget = cls.get_crosscompile_target()
+        xtarget = target.xtarget
         if xtarget.target_info_cls.is_baremetal():
             return False
 
