@@ -176,7 +176,7 @@ def test_conditional_config_options():
 
     for target in target_manager.targets(config):
         if issubclass(target.project_class, TestMultiArchProject):
-            target.setup_config_options()
+            target.setup_config_options(config.loader)
 
     assert "cond_option" in TestMultiArchProject._local_config_options
 
@@ -188,16 +188,23 @@ def test_conditional_config_options():
     assert native_target_name + "/computed-option" in config.loader.options
     assert cross_target_name + "/computed-option" not in config.loader.options
 
-    # Verify type of the field (should remain PerProjectConfigOption, with a handle only for native)
+    # Verify type of the field (should remain PerProjectConfigOption, with an option only for native)
     opt = inspect.getattr_static(TestMultiArchProject, "cond_option")
     assert isinstance(opt, PerProjectConfigOption)
-    assert isinstance(opt._get_option(TestMultiArchProject, CompilationTargets.NATIVE), ConfigOptionBase)
-    assert opt._get_option(TestMultiArchProject, CompilationTargets.CHERIBSD_RISCV_XCHERI_PURECAP) is None
+    assert isinstance(opt._get_option(TestMultiArchProject, CompilationTargets.NATIVE, config.loader), ConfigOptionBase)
+    assert (
+        opt._get_option(TestMultiArchProject, CompilationTargets.CHERIBSD_RISCV_XCHERI_PURECAP, config.loader) is None
+    )
 
     computed_opt = inspect.getattr_static(TestMultiArchProject, "computed_option")
     assert isinstance(computed_opt, PerProjectConfigOption)
-    assert isinstance(computed_opt._get_option(TestMultiArchProject, CompilationTargets.NATIVE), ConfigOptionBase)
-    assert computed_opt._get_option(TestMultiArchProject, CompilationTargets.CHERIBSD_RISCV_XCHERI_PURECAP) is None
+    assert isinstance(
+        computed_opt._get_option(TestMultiArchProject, CompilationTargets.NATIVE, config.loader), ConfigOptionBase
+    )
+    assert (
+        computed_opt._get_option(TestMultiArchProject, CompilationTargets.CHERIBSD_RISCV_XCHERI_PURECAP, config.loader)
+        is None
+    )
 
     instance_cond = TestMultiArchProject(config, crosscompile_target=CompilationTargets.NATIVE)
     assert isinstance(instance_cond.cond_option, int)
@@ -275,15 +282,15 @@ def test_subclass_reenables_conditional_option_and_disabled_default(tmp_path):
         _supported_architectures = (CompilationTargets.NATIVE,)
         enable_feature = True
 
-    DisabledParentProject.setup_config_options(CompilationTargets.NATIVE)
-    EnabledChildProject.setup_config_options(CompilationTargets.NATIVE)
+    DisabledParentProject.setup_config_options(CompilationTargets.NATIVE, config.loader)
+    EnabledChildProject.setup_config_options(CompilationTargets.NATIVE, config.loader)
 
     assert "disabled-parent/feature-flag" not in config.loader.options
     assert "enabled-child/feature-flag" in config.loader.options
     opt = inspect.getattr_static(DisabledParentProject, "feature_flag")
     assert isinstance(opt, PerProjectConfigOption)
-    assert opt._get_option(DisabledParentProject, CompilationTargets.NATIVE) is None
-    assert isinstance(opt._get_option(EnabledChildProject, CompilationTargets.NATIVE), ConfigOptionBase)
+    assert opt._get_option(DisabledParentProject, CompilationTargets.NATIVE, config.loader) is None
+    assert isinstance(opt._get_option(EnabledChildProject, CompilationTargets.NATIVE, config.loader), ConfigOptionBase)
 
     parent_inst = DisabledParentProject(config, crosscompile_target=CompilationTargets.NATIVE)
     child_inst = EnabledChildProject(config, crosscompile_target=CompilationTargets.NATIVE)

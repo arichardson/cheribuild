@@ -1,9 +1,7 @@
 from pathlib import Path
 
 from pycheribuild.config.chericonfig import CheribuildActionEnum, CheriConfig
-from pycheribuild.config.config_loader_base import ConfigLoaderBase
 from pycheribuild.config.loader import DefaultValueOnlyConfigLoader
-from pycheribuild.projects.simple_project import SimpleProject
 from pycheribuild.targets import Target
 
 
@@ -73,11 +71,6 @@ class MockConfig(CheriConfig):
 def setup_mock_chericonfig(source_root: Path = Path("/this/path/does/not/exist"), pretend=True) -> MockConfig:
     config = MockConfig(source_root, pretend)
     config.TEST_MODE = True
-    ConfigLoaderBase._cheri_config = config
-    SimpleProject._config_loader = config.loader
     config.loader.is_running_unit_tests = True
-    # noinspection PyProtectedMember
-    SimpleProject._config_loader._cheri_config = config
     Target.instantiating_targets_should_warn = False
-    # FIXME: There should only be one singleton instance
     return config

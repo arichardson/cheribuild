@@ -161,16 +161,16 @@ class PerProjectConfigOption(typing.Generic[T]):
                 return False
         return True
 
-    def _get_option(self, owner: "type[SimpleProject]", xtarget: CrossCompileTarget) -> "Optional[ConfigOptionBase[T]]":
-        loader = owner._config_loader
+    def _get_option(
+        self, owner: "type[SimpleProject]", xtarget: CrossCompileTarget, loader: ConfigLoaderBase
+    ) -> "Optional[ConfigOptionBase[T]]":
         if (owner, xtarget) not in loader._registered_classes:
-            owner.setup_config_options(xtarget)
+            owner.setup_config_options(xtarget, loader)
         return loader._descriptor_options.get((self, owner, xtarget))
 
     def register_config_option(
-        self, owner: "type[SimpleProject]", xtarget: CrossCompileTarget, **kwargs
+        self, owner: "type[SimpleProject]", xtarget: CrossCompileTarget, loader: ConfigLoaderBase, **kwargs
     ) -> "Optional[ConfigOptionBase[T]]":
-        loader = owner._config_loader
         if not self._check_extra_condition(owner, xtarget):
             loader._descriptor_options.pop((self, owner, xtarget), None)
             return None
@@ -184,6 +184,7 @@ class PerProjectConfigOption(typing.Generic[T]):
             help=self._help,
             kind=self._kind,
             xtarget=xtarget,
+            config_loader=loader,
             **reg_kwargs,
         )
         if option is not None:
@@ -204,11 +205,12 @@ class PerProjectConfigOption(typing.Generic[T]):
         if instance is None:
             return typing.cast(T, self)
         xtarget = instance.crosscompile_target
-        option = self._get_option(owner, xtarget)
+        loader = instance.config.loader
+        option = self._get_option(owner, xtarget, loader)
         if option is not None:
             return option.__get__(instance, owner)
         is_disabled = not self._check_extra_condition(owner, xtarget)
-        if is_disabled or owner._config_loader.is_completing_arguments:
+        if is_disabled or loader.is_completing_arguments:
             val = (
                 self._disabled_default
                 if is_disabled and self._disabled_default is not _NO_DISABLED_DEFAULT
@@ -394,7 +396,6 @@ _clear_line_sequence: bytes = b"\x1b[2K\r" if sys.stdout.isatty() else b"\n"
 
 
 class SimpleProject(FileSystemUtils, ABC):
-    _config_loader: ConfigLoaderBase
     # Subclasses will automatically have a target based on their name generated unless they add this:
     do_not_add_to_targets: bool = True
 
@@ -990,7 +991,7 @@ class SimpleProject(FileSystemUtils, ABC):
     def _get_config_option(self, option: str) -> ConfigOptionBase:
         attr = self._local_config_options.get(option)
         assert isinstance(attr, PerProjectConfigOption), f"Expected PerProjectConfigOption for {option}, got {attr}"
-        opt = attr._get_option(self.__class__, self.crosscompile_target)
+        opt = attr._get_option(self.__class__, self.crosscompile_target, self.config.loader)
         assert opt is not None, f"Option {option} was not registered on {self.__class__} for {self.crosscompile_target}"
         return opt
 
@@ -1005,6 +1006,7 @@ class SimpleProject(FileSystemUtils, ABC):
         kind: "Union[type[T], Callable[[str], T]]",
         default: typing.Any,
         xtarget: CrossCompileTarget,
+        config_loader: ConfigLoaderBase,
         show_help=False,
         altname: "Optional[str]" = None,
         extra_fallback_config_names: "Optional[list[str]]" = None,
@@ -1020,14 +1022,14 @@ class SimpleProject(FileSystemUtils, ABC):
         else:
             shortname = None
 
-        if not cls._config_loader.is_needed_for_completion(fullname, shortname, kind):
+        if not config_loader.is_needed_for_completion(fullname, shortname, kind):
             # We are autocompleting and there is a prefix that won't match this option, so we just return None
             # since it won't be displayed anyway. This should noticeably speed up tab-completion.
             return None
         # Hide stuff like --foo/install-directory from --help
         help_hidden = not show_help
 
-        group = cls._config_loader.get_target_option_group(target_name)
+        group = config_loader.get_target_option_group(target_name)
         if cls.hide_options_from_help:
             help_hidden = True
         fallback_name_base = None
@@ -1065,7 +1067,7 @@ class SimpleProject(FileSystemUtils, ABC):
         legacy_alias_target_names = [tgt + "/" + name for tgt in config_file_aliases]
         return typing.cast(
             ConfigOptionBase[T],
-            cls._config_loader.add_option(
+            config_loader.add_option(
                 fullname,
                 shortname,
                 type=kind,
@@ -1088,15 +1090,15 @@ class SimpleProject(FileSystemUtils, ABC):
 
     @classmethod
     @final
-    def setup_config_options(cls, xtarget: CrossCompileTarget) -> None:
-        if (cls, xtarget) in cls._config_loader._registered_classes:
+    def setup_config_options(cls, xtarget: CrossCompileTarget, config_loader: ConfigLoaderBase) -> None:
+        if (cls, xtarget) in config_loader._registered_classes:
             return
-        cls._config_loader._registered_classes.add((cls, xtarget))
+        config_loader._registered_classes.add((cls, xtarget))
         extra_fallback_class = getattr(cls, "_config_inherits_from", None)
         if extra_fallback_class is not None:
-            extra_fallback_class.setup_config_options(xtarget)
+            extra_fallback_class.setup_config_options(xtarget, config_loader)
         for v in cls._local_config_options.values():
-            v.register_config_option(cls, xtarget)
+            v.register_config_option(cls, xtarget, config_loader)
 
     def __init__(self, config: CheriConfig, *, crosscompile_target: CrossCompileTarget) -> None:
         assert crosscompile_target is not None, "crosscompile_target must not be None: " + repr(self)

@@ -6,7 +6,6 @@ import pytest
 
 from pycheribuild.config.config_loader_base import ConfigLoaderBase
 from pycheribuild.config.defaultconfig import DefaultCheribuildConfigLoader, DefaultCheriConfig
-from pycheribuild.projects.simple_project import SimpleProject
 from pycheribuild.targets import target_manager
 
 
@@ -31,6 +30,5 @@ def _register_targets():
     all_target_names = [*list(sorted(target_manager.target_names(None))), "__run_everything__"]
     ConfigLoaderBase._cheri_config = DefaultCheriConfig(loader, all_target_names)
     ConfigLoaderBase._cheri_config.TEST_MODE = True
-    SimpleProject._config_loader = loader
     target_manager.register_command_line_options(loader)
     ConfigLoaderBase._cheri_config.load()

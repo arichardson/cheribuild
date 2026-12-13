@@ -1331,7 +1331,7 @@ def test_mfs_root_kernel_config_options():
         attr
         for attr, opt in project._local_config_options.items()
         if isinstance(inspect.getattr_static(project, attr), PerProjectConfigOption)
-        and opt._get_option(project.__class__, project.crosscompile_target) is not None
+        and opt._get_option(project.__class__, project.crosscompile_target, project.config.loader) is not None
     ]
     config_options.sort()
     assert config_options == [

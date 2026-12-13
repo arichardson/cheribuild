@@ -74,8 +74,8 @@ class TargetBase(abc.ABC):
     @abc.abstractmethod
     def xtarget(self) -> CrossCompileTarget: ...
 
-    def setup_config_options(self) -> None:
-        self.project_class.setup_config_options(self.xtarget)
+    def setup_config_options(self, config_loader: "ConfigLoaderBase") -> None:
+        self.project_class.setup_config_options(self.xtarget, config_loader)
 
     @abc.abstractmethod
     def get_real_target(
@@ -396,32 +396,36 @@ class TargetManager:
         else:
             self._all_targets[name] = SimpleTargetAlias(name, real_target, self)
 
-    def register_config_options_for_target_prefix(self, prefix: str) -> None:
+    def register_config_options_for_target_prefix(self, prefix: str, config_loader: "ConfigLoaderBase") -> None:
         tgt = self._all_targets.get(prefix)
         if tgt is not None:
             if isinstance(tgt, MultiArchTargetAlias):
                 for derived in tgt.derived_targets:
-                    derived.setup_config_options()
+                    derived.setup_config_options(config_loader)
             elif isinstance(tgt, SimpleTargetAlias):
-                tgt._real_target.setup_config_options()
+                tgt._real_target.setup_config_options(config_loader)
             else:
-                tgt.setup_config_options()
+                tgt.setup_config_options(config_loader)
             return
         # Check legacy _config_file_aliases (e.g. "freebsd-mips" or "cheribsd-mips-hybrid")
         for target in self._all_targets.values():
             if not isinstance(target, _TargetAliasBase):
                 if prefix in target._config_file_aliases:
-                    target.setup_config_options()
+                    target.setup_config_options(config_loader)
 
-    def register_all_command_line_options(self) -> None:
+    def register_all_command_line_options(self, config_loader: "ConfigLoaderBase") -> None:
         for tgt in self._all_targets.values():
             if not isinstance(tgt, _TargetAliasBase):
-                tgt.setup_config_options()
+                tgt.setup_config_options(config_loader)
 
     def register_command_line_options(self, config_loader: "ConfigLoaderBase") -> None:
         # Hook up on-demand target option registration callbacks on the active config loader:
-        config_loader._register_target_options_prefix_callback = self.register_config_options_for_target_prefix
-        config_loader._register_all_target_options_callback = self.register_all_command_line_options
+        config_loader._register_target_options_prefix_callback = lambda prefix: (
+            self.register_config_options_for_target_prefix(prefix, config_loader)
+        )
+        config_loader._register_all_target_options_callback = lambda: self.register_all_command_line_options(
+            config_loader
+        )
 
     @staticmethod
     def target_disabled_reason(target: TargetBase, config: CheriConfig) -> Optional[str]:
