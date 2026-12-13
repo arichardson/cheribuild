@@ -38,9 +38,9 @@ from ..cmake_project import CMakeProject
 from ..project import BuildType, ComputedDefaultValue, DefaultInstallDir, GitRepository
 from ..simple_project import (
     BoolConfigOption,
+    ConfigOptionDescriptor,
     ListConfigOption,
     OptionalStringConfigOption,
-    PerProjectConfigOption,
     SimpleProject,
     StringConfigOption,
 )
@@ -927,7 +927,7 @@ class BuildLLVMSplitRepoBase(BuildLLVMBase):
 
     @classmethod
     def _includes_project(cls, name: str) -> bool:
-        if isinstance(cls.included_projects, PerProjectConfigOption):
+        if isinstance(cls.included_projects, ConfigOptionDescriptor):
             return name in cls.included_projects._default
         return name in cls.included_projects
 

@@ -16,8 +16,8 @@ from pycheribuild.projects.cross.busybox import BuildBusyBox
 from pycheribuild.projects.repository import ExternallyManagedSourceRepository
 from pycheribuild.projects.simple_project import (
     BoolConfigOption,
+    ConfigOptionDescriptor,
     IntConfigOption,
-    PerProjectConfigOption,
     SimpleProject,
 )
 from pycheribuild.targets import target_manager
@@ -118,7 +118,7 @@ def test_mixin_and_overridden_config_options():
     config: CheriConfig = setup_mock_chericonfig()
     target_manager.reset()
 
-    assert isinstance(inspect.getattr_static(TestConcreteProject, "mixin_option"), PerProjectConfigOption)
+    assert isinstance(inspect.getattr_static(TestConcreteProject, "mixin_option"), ConfigOptionDescriptor)
     assert isinstance(inspect.getattr_static(TestConcreteProject, "base_option"), bool)
     assert inspect.getattr_static(TestConcreteProject, "base_option") is True
 
@@ -126,7 +126,7 @@ def test_mixin_and_overridden_config_options():
     assert inspect.getattr_static(TestOverrideMixinProject, "mixin_option") is False
 
     assert "mixin_option" in TestConcreteProject._local_config_options
-    assert isinstance(TestConcreteProject._local_config_options["mixin_option"], PerProjectConfigOption)
+    assert isinstance(TestConcreteProject._local_config_options["mixin_option"], ConfigOptionDescriptor)
 
     assert "mixin_option" not in TestOverrideMixinProject._local_config_options
     assert "base_option" not in TestConcreteProject._local_config_options
@@ -188,16 +188,16 @@ def test_conditional_config_options():
     assert native_target_name + "/computed-option" in config.loader.options
     assert cross_target_name + "/computed-option" not in config.loader.options
 
-    # Verify type of the field (should remain PerProjectConfigOption, with an option only for native)
+    # Verify type of the field (should remain ConfigOptionDescriptor, with an option only for native)
     opt = inspect.getattr_static(TestMultiArchProject, "cond_option")
-    assert isinstance(opt, PerProjectConfigOption)
+    assert isinstance(opt, ConfigOptionDescriptor)
     assert isinstance(opt._get_option(TestMultiArchProject, CompilationTargets.NATIVE, config.loader), ConfigOptionBase)
     assert (
         opt._get_option(TestMultiArchProject, CompilationTargets.CHERIBSD_RISCV_XCHERI_PURECAP, config.loader) is None
     )
 
     computed_opt = inspect.getattr_static(TestMultiArchProject, "computed_option")
-    assert isinstance(computed_opt, PerProjectConfigOption)
+    assert isinstance(computed_opt, ConfigOptionDescriptor)
     assert isinstance(
         computed_opt._get_option(TestMultiArchProject, CompilationTargets.NATIVE, config.loader), ConfigOptionBase
     )
@@ -288,7 +288,7 @@ def test_subclass_reenables_conditional_option_and_disabled_default(tmp_path):
     assert "disabled-parent/feature-flag" not in config.loader.options
     assert "enabled-child/feature-flag" in config.loader.options
     opt = inspect.getattr_static(DisabledParentProject, "feature_flag")
-    assert isinstance(opt, PerProjectConfigOption)
+    assert isinstance(opt, ConfigOptionDescriptor)
     assert opt._get_option(DisabledParentProject, CompilationTargets.NATIVE, config.loader) is None
     assert isinstance(opt._get_option(EnabledChildProject, CompilationTargets.NATIVE, config.loader), ConfigOptionBase)
 

@@ -32,18 +32,23 @@ import shlex
 import sys
 import typing
 from abc import ABC, abstractmethod
+from enum import Enum
 from pathlib import Path
+from types import MappingProxyType
 from typing import Callable, Optional, Union
 
 from .computed_default_value import ComputedDefaultValue
 from ..utils import ConfigBase, fatal_error, warning_message
 
 T = typing.TypeVar("T")
+EnumTy = typing.TypeVar("EnumTy", bound=Enum)
 
-if typing.TYPE_CHECKING:
-    import argparse
+if typing.TYPE_CHECKING:  # no-combine
+    import argparse  # no-combine
 
-    from .chericonfig import CheriConfig
+    from .chericonfig import CheriConfig  # no-combine
+    from .target_info import CrossCompileTarget  # no-combine
+    from ..projects.simple_project import SimpleProject  # no-combine
 
 
 class _LoadedConfigValue:
@@ -547,3 +552,282 @@ class DefaultValueOnlyConfigOption(ConfigOptionBase[T]):
 
     def _load_option_impl(self, config: "ConfigBase", target_option_name):
         return None  # always use the default value
+
+
+_NO_DISABLED_DEFAULT = object()
+
+
+class ConfigOptionDescriptor(typing.Generic[T]):
+    def __init__(
+        self,
+        name: str,
+        help: str,
+        default: "typing.Any",
+        *,
+        kind: "Union[type, Callable[[str], typing.Any]]",
+        disabled_default: "typing.Any" = _NO_DISABLED_DEFAULT,
+        **kwargs,
+    ) -> None:
+        self._name = name
+        self._default = default
+        self._disabled_default = disabled_default
+        self._help = help
+        self._kind = kind
+        self.extra_condition: Optional[Callable[[type[SimpleProject], CrossCompileTarget], bool]] = kwargs.pop(
+            "extra_condition", None
+        )
+        self.only_add_for_targets: Optional[tuple[CrossCompileTarget, ...]] = kwargs.pop("only_add_for_targets", None)
+        self._allow_unknown_targets: bool = kwargs.pop("_allow_unknown_targets", False)
+        self._kwargs = kwargs
+
+    def _check_extra_condition(self, owner: "type[SimpleProject]", xtarget: "CrossCompileTarget") -> bool:
+        if self.extra_condition is not None and not self.extra_condition(owner, xtarget):
+            return False
+        if self.only_add_for_targets is not None:
+            # Some config options only apply to certain targets -> only register them for those targets.
+            if not self._allow_unknown_targets:
+                supported = owner.supported_architectures()
+                for t in self.only_add_for_targets:
+                    assert t in supported, f"{owner.__name__}: some of {self.only_add_for_targets} not in {supported}"
+            if xtarget not in self.only_add_for_targets:
+                return False
+        return True
+
+    def _get_option(
+        self, owner: "type[SimpleProject]", xtarget: "CrossCompileTarget", loader: ConfigLoaderBase
+    ) -> "Optional[ConfigOptionBase[T]]":
+        if (owner, xtarget) not in loader._registered_classes:
+            owner.setup_config_options(xtarget, loader)
+        return loader._descriptor_options.get((self, owner, xtarget))
+
+    def register_config_option(
+        self, owner: "type[SimpleProject]", xtarget: "CrossCompileTarget", loader: ConfigLoaderBase, **kwargs
+    ) -> "Optional[ConfigOptionBase[T]]":
+        if not self._check_extra_condition(owner, xtarget):
+            loader._descriptor_options.pop((self, owner, xtarget), None)
+            return None
+        reg_kwargs = {**self._kwargs, **kwargs}
+        show_help = reg_kwargs.get("show_help", False)
+        if callable(show_help):
+            reg_kwargs["show_help"] = show_help(owner)
+        option = owner._add_config_option(
+            self._name,
+            default=self._default,
+            help=self._help,
+            kind=self._kind,
+            xtarget=xtarget,
+            config_loader=loader,
+            **reg_kwargs,
+        )
+        if option is not None:
+            loader._descriptor_options[(self, owner, xtarget)] = option
+        else:
+            loader._descriptor_options.pop((self, owner, xtarget), None)
+        return option
+
+    @typing.overload
+    def __get__(self, instance: None, owner: "type[SimpleProject]") -> "typing.Self": ...
+
+    @typing.overload
+    def __get__(self, instance: SimpleProject, owner: "type[SimpleProject]") -> T: ...
+
+    def __get__(
+        self, instance: "Optional[SimpleProject]", owner: "type[SimpleProject]"
+    ) -> "Union[T, typing.Self]":
+        if instance is None:
+            return typing.cast(T, self)
+        xtarget = instance.crosscompile_target
+        loader = instance.config.loader
+        option = self._get_option(owner, xtarget, loader)
+        if option is not None:
+            return option.__get__(instance, owner)
+        is_disabled = not self._check_extra_condition(owner, xtarget)
+        if is_disabled or loader.is_completing_arguments:
+            val = (
+                self._disabled_default
+                if is_disabled and self._disabled_default is not _NO_DISABLED_DEFAULT
+                else self._default
+            )
+            if callable(val):
+                val = val(instance.config, instance)
+            if isinstance(val, list):
+                val = list(val)
+            return typing.cast(T, val)
+        raise ValueError(f"Option {self._name} on {owner} was not registered!")
+
+    if typing.TYPE_CHECKING:
+        # Type checkers require __set__ on descriptors to allow `self.foo = value` assignments.
+        def __set__(self, instance: typing.Any, value: T) -> None: ...
+
+
+def collect_config_options(cls: type) -> "typing.Mapping[str, ConfigOptionDescriptor]":
+    local_opts: dict[str, ConfigOptionDescriptor] = {}
+    for base in reversed(cls.__mro__):
+        for k, v in base.__dict__.items():
+            if isinstance(v, ConfigOptionDescriptor):
+                local_opts[k] = v
+            elif k in local_opts:
+                del local_opts[k]
+    return MappingProxyType(local_opts)
+
+
+class BoolConfigOption(ConfigOptionDescriptor[bool]):
+    def __init__(
+        self, name: str, help: str, default: "typing.Union[bool, ComputedDefaultValue[bool]]" = False, **kwargs
+    ):
+        super().__init__(name, help, default, kind=bool, **kwargs)
+
+
+class OptionalBoolConfigOption(ConfigOptionDescriptor[Optional[bool]]):
+    def __init__(
+        self,
+        name: str,
+        help: str,
+        default: "typing.Union[Optional[bool], ComputedDefaultValue[Optional[bool]]]" = None,
+        **kwargs,
+    ):
+        super().__init__(name, help, default, kind=bool, **kwargs)
+
+
+class EnumConfigOption(ConfigOptionDescriptor[EnumTy], typing.Generic[EnumTy]):
+    def __init__(
+        self,
+        name: str,
+        help: str,
+        default: "typing.Union[EnumTy, ComputedDefaultValue[EnumTy]]",
+        *,
+        kind: "type[EnumTy]",
+        **kwargs,
+    ):
+        super().__init__(name, help, default, kind=kind, **kwargs)
+
+
+class OptionalEnumConfigOption(ConfigOptionDescriptor[Optional[EnumTy]], typing.Generic[EnumTy]):
+    def __init__(
+        self,
+        name: str,
+        help: str,
+        default: "typing.Union[Optional[EnumTy], ComputedDefaultValue[Optional[EnumTy]]]" = None,
+        *,
+        kind: "type[EnumTy]",
+        **kwargs,
+    ):
+        super().__init__(name, help, default, kind=kind, **kwargs)
+
+
+class IntConfigOption(ConfigOptionDescriptor[int]):
+    def __init__(self, name: str, help: str, default: "typing.Union[int, ComputedDefaultValue[int]]", **kwargs):
+        super().__init__(name, help, default, kind=int, **kwargs)
+
+
+class OptionalIntConfigOption(ConfigOptionDescriptor[Optional[int]]):
+    def __init__(
+        self,
+        name: str,
+        help: str,
+        default: "typing.Union[Optional[int], ComputedDefaultValue[Optional[int]]]" = None,
+        **kwargs,
+    ):
+        super().__init__(name, help, default, kind=int, **kwargs)
+
+
+class FloatConfigOption(ConfigOptionDescriptor[float]):
+    def __init__(self, name: str, help: str, default: "typing.Union[float, ComputedDefaultValue[float]]", **kwargs):
+        super().__init__(name, help, default, kind=float, **kwargs)
+
+
+class OptionalFloatConfigOption(ConfigOptionDescriptor[Optional[float]]):
+    def __init__(
+        self,
+        name: str,
+        help: str,
+        default: "typing.Union[Optional[float], ComputedDefaultValue[Optional[float]]]" = None,
+        **kwargs,
+    ):
+        super().__init__(name, help, default, kind=float, **kwargs)
+
+
+class PathConfigOption(ConfigOptionDescriptor[Path]):
+    def __init__(
+        self,
+        name: str,
+        help: str,
+        default: "typing.Union[Path, ComputedDefaultValue[Path]]",
+        **kwargs,
+    ):
+        super().__init__(name, help, default, kind=Path, **kwargs)
+
+
+class OptionalPathConfigOption(ConfigOptionDescriptor[Optional[Path]]):
+    def __init__(
+        self,
+        name: str,
+        help: str,
+        default: "typing.Union[Optional[Path], ComputedDefaultValue[Optional[Path]]]" = None,
+        **kwargs,
+    ):
+        super().__init__(name, help, default, kind=Path, **kwargs)
+
+
+class StringConfigOption(ConfigOptionDescriptor[str]):
+    def __init__(
+        self,
+        name: str,
+        help: str,
+        default: "typing.Union[str, ComputedDefaultValue[str]]",
+        **kwargs,
+    ):
+        super().__init__(name, help, default, kind=str, **kwargs)
+
+
+class OptionalStringConfigOption(ConfigOptionDescriptor[Optional[str]]):
+    def __init__(
+        self,
+        name: str,
+        help: str,
+        default: "typing.Union[str, ComputedDefaultValue[Optional[str]], None]" = None,
+        **kwargs,
+    ):
+        super().__init__(name, help, default, kind=str, **kwargs)
+
+
+class ListConfigOption(ConfigOptionDescriptor[list[T]], typing.Generic[T]):
+    @typing.overload
+    def __init__(
+        self: "ListConfigOption[str]",
+        name: str,
+        help: str,
+        default: "typing.Union[Optional[list[str]], ComputedDefaultValue[list[str]]]" = None,
+        *,
+        element_type: "type[str]" = str,
+        **kwargs,
+    ) -> None: ...
+
+    @typing.overload
+    def __init__(
+        self,
+        name: str,
+        help: str,
+        default: "typing.Union[Optional[list[T]], ComputedDefaultValue[list[T]]]" = None,
+        *,
+        element_type: "Union[type[T], Callable[[str], T]]",
+        **kwargs,
+    ) -> None: ...
+
+    def __init__(
+        self,
+        name: str,
+        help: str,
+        default: "typing.Union[Optional[list[T]], ComputedDefaultValue[list[T]]]" = None,
+        *,
+        element_type=str,
+        **kwargs,
+    ) -> None:
+        super().__init__(
+            name,
+            help,
+            [] if default is None else default,
+            kind=element_type,
+            is_list=True,
+            **kwargs,
+        )
