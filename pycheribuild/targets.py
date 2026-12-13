@@ -84,12 +84,12 @@ class TargetBase(abc.ABC):
 
     @abc.abstractmethod
     def _get_or_create_project_no_setup(
-        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[SimpleProject]"
+        self, config: CheriConfig, caller: "Optional[SimpleProject]" = None
     ) -> "SimpleProject": ...
 
     @abc.abstractmethod
     def get_or_create_project(
-        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[SimpleProject]"
+        self, config: CheriConfig, caller: "Optional[SimpleProject]" = None
     ) -> "SimpleProject": ...
 
     @abc.abstractmethod
@@ -147,10 +147,8 @@ class Target(TargetBase):
         return self
 
     def _get_or_create_project_no_setup(
-        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[SimpleProject]"
+        self, config: CheriConfig, caller: "Optional[SimpleProject]" = None
     ) -> "SimpleProject":
-        # Note: MultiArchTargetAlias uses cross_target to select the right project (e.g. libcxxrt-native needs
-        # libunwind-native path)
         if self.__project is None:
             self.__project = self.create_project(config)
         assert self.__project is not None
@@ -158,12 +156,10 @@ class Target(TargetBase):
 
     # noinspection PyProtectedMember
     @final
-    def get_or_create_project(
-        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[SimpleProject]"
-    ) -> "SimpleProject":
+    def get_or_create_project(self, config: CheriConfig, caller: "Optional[SimpleProject]" = None) -> "SimpleProject":
         if caller is not None:
             assert caller._init_called, "Cannot call this inside __init__()"
-        project = self._get_or_create_project_no_setup(cross_target, config, caller)
+        project = self._get_or_create_project_no_setup(config, caller)
         self._check_system_deps(config, project)
         if not project._setup_called:
             project.setup()
@@ -174,10 +170,10 @@ class Target(TargetBase):
         return project
 
     def get_dependencies(self, config: CheriConfig) -> "list[Target]":
-        return self._get_or_create_project_no_setup(None, config, None).recursive_dependencies(config)
+        return self._get_or_create_project_no_setup(config).recursive_dependencies(config)
 
     def cached_dependencies(self, config: CheriConfig) -> "list[Target]":
-        return self._get_or_create_project_no_setup(None, config, None).cached_full_dependencies(config)
+        return self._get_or_create_project_no_setup(config).cached_full_dependencies(config)
 
     def _check_system_deps(self, config: CheriConfig, project: "SimpleProject"):
         if project._system_deps_checked:
@@ -191,7 +187,7 @@ class Target(TargetBase):
 
     def check_system_deps(self, config: CheriConfig) -> None:
         # check_system_deps should be called before setup()
-        self._check_system_deps(config, self._get_or_create_project_no_setup(None, config, None))
+        self._check_system_deps(config, self._get_or_create_project_no_setup(config))
 
     @final
     def create_project(self, config: CheriConfig) -> "SimpleProject":
@@ -199,12 +195,9 @@ class Target(TargetBase):
         if self.instantiating_targets_should_warn:
             raise RuntimeError(coloured(AnsiColour.magenta, "Instantiating target", self.name, "before run()!"))
         self._creating_project = True
-        result = self._create_project(config)
+        result = self.project_class(config, crosscompile_target=self.xtarget)
         result._init_called = True
         return result
-
-    def _create_project(self, config: CheriConfig) -> "SimpleProject":
-        return self.project_class(config, crosscompile_target=self.xtarget)
 
     # noinspection PyProtectedMember
     def _do_run(self, config, msg: str, func: "Callable[[SimpleProject], typing.Any]"):
@@ -212,7 +205,7 @@ class Target(TargetBase):
         # instantiate the project and run it
         starttime = time.time()
         with add_error_context(coloured(AnsiColour.yellow, "(in target ", self.name, ")", sep="")):
-            project = self.get_or_create_project(self.xtarget, config, None)
+            project = self.get_or_create_project(config)
             new_env = {"PATH": project.config.dollar_path_with_other_tools}
             if project.config.clang_colour_diags:
                 new_env["CLANG_FORCE_COLOR_DIAGNOSTICS"] = "always"
@@ -248,6 +241,7 @@ class Target(TargetBase):
         # For unit tests to get a fresh instance
         self._completed = False
         self._tests_have_run = False
+        self._benchmarks_have_run = False
         self.__project = None
         self._creating_project = False
 
@@ -257,26 +251,18 @@ class Target(TargetBase):
 
 class _TargetAliasBase(TargetBase, metaclass=abc.ABCMeta):
     def _get_or_create_project_no_setup(
-        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[SimpleProject]"
+        self, config: CheriConfig, caller: "Optional[SimpleProject]" = None
     ) -> "SimpleProject":
         if caller is not None:
             # noinspection PyProtectedMember
             assert caller._init_called, "Cannot call this inside __init__()"
         caller_arg: Union[SimpleProject, str] = "<unknown>" if caller is None else caller
-        tgt = self.get_real_target(cross_target, config, caller=caller_arg)
-        # Update the cross target
-        cross_target = tgt.xtarget
-        assert cross_target is not None
-        return tgt._get_or_create_project_no_setup(cross_target, config, caller)
+        return self.get_real_target(None, config, caller=caller_arg)._get_or_create_project_no_setup(config, caller)
 
     @final
-    def get_or_create_project(
-        self, cross_target: Optional[CrossCompileTarget], config, caller: "Optional[SimpleProject]"
-    ) -> "SimpleProject":
+    def get_or_create_project(self, config: CheriConfig, caller: "Optional[SimpleProject]" = None) -> "SimpleProject":
         caller_arg: Union[SimpleProject, str] = "<unknown>" if caller is None else caller
-        return self.get_real_target(cross_target, config, caller=caller_arg).get_or_create_project(
-            cross_target, config, caller
-        )
+        return self.get_real_target(None, config, caller=caller_arg).get_or_create_project(config, caller)
 
     def get_dependencies(self, config: CheriConfig) -> "list[Target]":
         return self.get_real_target(None, config).get_dependencies(config)
@@ -598,7 +584,7 @@ class TargetManager:
             for t in self._all_targets.values():
                 if isinstance(t, MultiArchTargetAlias):
                     continue
-                for dep in t._get_or_create_project_no_setup(None, config, None).all_dependency_names():
+                for dep in t._get_or_create_project_no_setup(config).all_dependency_names():
                     if dep not in self._all_targets:
                         sys.exit("Invalid dependency " + dep + " for " + t.project_class.__name__)
         explicitly_chosen_targets = [self.get_chosen_target(config, target_name) for target_name in config.targets]

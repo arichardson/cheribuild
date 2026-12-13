@@ -295,7 +295,7 @@ def _jenkins_main() -> None:
 
 
 def build_target(cheri_config, target: TargetBase) -> None:
-    project = target.get_or_create_project(None, cheri_config, caller=None)
+    project = target.get_or_create_project(cheri_config)
     assert project
     if cheri_config.debug_output:
         status_update("Configuration options for building", project.target, file=sys.stderr)
@@ -352,7 +352,7 @@ def create_tarball(cheri_config) -> None:
         assert len(cheri_config.targets) == 1, "--create-tarball only accepts one target name"
         target = target_manager.get_target_raw(cheri_config.targets[0])
         Target.instantiating_targets_should_warn = False
-        project = target.get_or_create_project(None, cheri_config, caller=None)
+        project = target.get_or_create_project(cheri_config)
         assert isinstance(project, SimpleProject)
         project.prepare_install_dir_for_archiving()
         strip_binaries(cheri_config, project, cheri_config.output_root)

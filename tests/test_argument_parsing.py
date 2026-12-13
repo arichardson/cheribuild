@@ -54,7 +54,7 @@ def _get_target_instance(target_name: str, config, cls: "type[T]") -> T: ...
 
 
 def _get_target_instance(target_name: str, config, cls: "type[SimpleProject]" = SimpleProject) -> SimpleProject:
-    result = target_manager.get_target_raw(target_name).get_or_create_project(None, config, caller=None)
+    result = target_manager.get_target_raw(target_name).get_or_create_project(config)
     assert isinstance(result, cls)
     # noinspection PyProtectedMember
     assert result._setup_late_called
@@ -1152,7 +1152,7 @@ def test_default_build_dir(target: str, args: "list[str]", expected: str):
     # Check that the cheribsd build dir is correct
     config = _parse_arguments(args)
     t = target_manager.get_target(target, config=config, caller="test_default_arch")
-    project = t.get_or_create_project(None, config, caller=None)
+    project = t.get_or_create_project(config)
     assert isinstance(project, Project)
     builddir = project.build_dir
     assert isinstance(builddir, Path)

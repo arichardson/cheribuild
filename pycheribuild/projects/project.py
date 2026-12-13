@@ -1047,7 +1047,7 @@ class Project(SimpleProject):
             result[self.get_install_dir(self, cross_target=BasicCompilationTargets.NATIVE)] = True
         for d in self.cached_full_dependencies():
             if d.xtarget.is_native() and not d.project_class.is_toolchain_target:
-                dep_project = d.get_or_create_project(d.xtarget, self.config, caller=self)
+                dep_project = d.get_or_create_project(self.config, caller=self)
                 if isinstance(dep_project, Project):
                     result[dep_project.install_dir] = True
         result[self.config.other_tools_dir] = True

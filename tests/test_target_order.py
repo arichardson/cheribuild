@@ -498,15 +498,9 @@ def test_webkit_cached_deps(monkeypatch: pytest.MonkeyPatch):
     _avoid_native_qtbase_x11_deps(monkeypatch)
     Target.instantiating_targets_should_warn = False
 
-    webkit_native = target_manager.get_target_raw("qtwebkit-native")._get_or_create_project_no_setup(
-        None, config, caller=None
-    )
-    webkit_purecap = target_manager.get_target_raw("qtwebkit-riscv64-purecap")._get_or_create_project_no_setup(
-        None, config, caller=None
-    )
-    webkit_riscv = target_manager.get_target_raw("qtwebkit-riscv64")._get_or_create_project_no_setup(
-        None, config, caller=None
-    )
+    webkit_native = target_manager.get_target_raw("qtwebkit-native")._get_or_create_project_no_setup(config)
+    webkit_purecap = target_manager.get_target_raw("qtwebkit-riscv64-purecap")._get_or_create_project_no_setup(config)
+    webkit_riscv = target_manager.get_target_raw("qtwebkit-riscv64")._get_or_create_project_no_setup(config)
     # Check that the deps are not cached yet
     _check_deps_not_cached((webkit_native, webkit_purecap, webkit_riscv), config)
     assert inspect.getattr_static(webkit_native, "dependencies") == ("qtbase", "icu4c", "libxml2", "sqlite")
@@ -820,7 +814,7 @@ def _get_native_targets():
 def test_no_dependencies_in_build_dir(config: CheriConfig, native_target: TargetBase):
     # Ensure that native targets do not depend on other targets that do not install their libraries, etc.
     assert native_target.xtarget.is_native()
-    proj = native_target._get_or_create_project_no_setup(native_target.xtarget, config, caller=None)
+    proj = native_target._get_or_create_project_no_setup(config)
     if not isinstance(proj, Project):
         assert isinstance(proj, SimpleProject)
         # SimpleProject, so also not installed -> we can ignore this target
@@ -836,7 +830,7 @@ def test_no_dependencies_in_build_dir(config: CheriConfig, native_target: Target
             arch_for_unqualified_targets=native_target.xtarget,
             config=config,
             caller="test",
-        )._get_or_create_project_no_setup(None, config, caller=proj)
+        )._get_or_create_project_no_setup(config, caller=proj)
         assert isinstance(dep_project, SimpleProject)
         if not isinstance(dep_project, Project):
             continue

@@ -143,7 +143,7 @@ def get_config_option_value(option: ConfigOptionBase, config: DefaultCheriConfig
         assert "/" in option.name, option.name
         Target.instantiating_targets_should_warn = False
         t = target_manager.get_target(option.name.split("/", 1)[0], config=config, caller="get_config_option")
-        obj = t._get_or_create_project_no_setup(None, config, caller=None)
+        obj = t._get_or_create_project_no_setup(config)
         return option.get_value(config, obj)
     # otherwise it must be a config option on CheriConfig:
     return option.get_value(config, config)
@@ -341,7 +341,7 @@ def real_main() -> None:
             direct_deps = dict()
             for target in chosen_targets:
                 # noinspection PyProtectedMember
-                project = target._get_or_create_project_no_setup(None, cheri_config, caller=None)
+                project = target._get_or_create_project_no_setup(cheri_config)
                 assert isinstance(project, SimpleProject)
                 direct_deps[target.name] = [
                     t.name

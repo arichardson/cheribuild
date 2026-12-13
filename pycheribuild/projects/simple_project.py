@@ -446,7 +446,7 @@ class SimpleProject(FileSystemUtils, ABC):
             if self.direct_dependencies_only:
                 continue  # don't add recursive dependencies for e.g. "build-and-run"
             # now recursively add the other deps:
-            dep_project = target._get_or_create_project_no_setup(None, config, caller=None)
+            dep_project = target._get_or_create_project_no_setup(config)
             recursive_deps = dep_project._recursive_dependencies_impl(
                 config,
                 include_dependencies=include_dependencies,
@@ -496,7 +496,7 @@ class SimpleProject(FileSystemUtils, ABC):
             cross_target = caller.crosscompile_target
         target = target_manager.get_target(cls.target, required_arch=cross_target, config=caller.config, caller=caller)
         # noinspection PyProtectedMember
-        result = target._get_or_create_project_no_setup(cross_target, caller.config, caller=caller)
+        result = target._get_or_create_project_no_setup(caller.config, caller=caller)
         assert isinstance(result, cls)
         return result
 
@@ -513,7 +513,7 @@ class SimpleProject(FileSystemUtils, ABC):
         target = target_manager.get_target(
             target_name, required_arch=cross_target, config=config, caller="<unknown>" if caller is None else caller
         )
-        result = target.get_or_create_project(cross_target, config, caller=caller)
+        result = target.get_or_create_project(config, caller=caller)
         found_target = result.crosscompile_target
         assert found_target is cross_target, (
             f"Didn't find right instance of {target_name}: {found_target} vs {cross_target}, caller was {caller!r}"
@@ -1305,7 +1305,7 @@ class SimpleProject(FileSystemUtils, ABC):
                     cheribuild_target, required_arch=xtarget, config=self.config, caller=self
                 )
                 dep_target.check_system_deps(self.config)
-                assert dep_target.get_or_create_project(None, self.config, caller=self).crosscompile_target == xtarget
+                assert dep_target.get_or_create_project(self.config, caller=self).crosscompile_target == xtarget
                 dep_target.execute(self.config)
                 return  # should be installed now
         if fatal:

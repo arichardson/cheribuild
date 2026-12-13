@@ -108,7 +108,7 @@ def jenkins_override_install_dirs_hack(cheri_config: CheriConfig, install_prefix
         # Now that we have set the _install_dir member, override the prefix/destdir after instantiating.
         for target in all_targets:
             # noinspection PyProtectedMember
-            project = target._get_or_create_project_no_setup(None, cheri_config, caller=None)
+            project = target._get_or_create_project_no_setup(cheri_config)
             assert isinstance(project, Project)
             # noinspection PyProtectedMember
             i = project._get_config_option("_install_dir")
