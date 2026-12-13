@@ -66,7 +66,6 @@ class BuildQEMUBase(AutotoolsProject):
     # Work around https://github.com/mesonbuild/meson/issues/6377 in vendored
     # meson (fixed in meson 0.64.0)
     lto_compiler_flags_need_linker_flags = True
-    qemu_targets: "str"
     can_build_with_asan = True
 
     use_smbd = OptionalBoolConfigOption(

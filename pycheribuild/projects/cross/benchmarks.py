@@ -32,7 +32,6 @@ import shutil
 import tempfile
 import typing
 from pathlib import Path
-from typing import Optional
 
 from .benchmark_mixin import BenchmarkMixin
 from .crosscompileproject import (
@@ -340,7 +339,6 @@ class BuildOlden(BenchmarkMixin, CrossCompileProject):
 
 class BuildSpec2006New(_BuildLLVMTestSuiteSubdir):
     target = "spec2006"
-    spec_iso_path: "typing.ClassVar[Optional[Path]]"
     _config_file_aliases = ("spec2006-new",)
     # TODO: External/SPEC/CFP2006",
     _test_suite_subdirs = ["External/SPEC/CINT2006"]

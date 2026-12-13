@@ -32,7 +32,7 @@ import sys
 import typing
 from collections.abc import Iterable
 from pathlib import Path
-from typing import ClassVar, Optional
+from typing import Optional
 
 from ..cmake_project import CMakeProject
 from ..project import BuildType, ComputedDefaultValue, DefaultInstallDir, GitRepository
@@ -92,19 +92,7 @@ class BuildLLVMBase(CMakeProject):
     default_build_type = BuildType.RELEASE
     # LLVM does not yet compile for purecap.
     _supported_architectures = (CompilationTargets.NATIVE_NON_PURECAP,)
-    _default_architecture = CompilationTargets.NATIVE_NON_PURECAP
-
-    included_projects: "ClassVar[list[str]]"
-    add_default_sysroot: "ClassVar[bool]"
-    enable_assertions: "ClassVar[bool]"
-    skip_static_analyzer: "ClassVar[bool]"
-    skip_misc_llvm_tools: "ClassVar[bool]"
-    build_everything: "ClassVar[bool]"
-    use_llvm_cxx: "ClassVar[bool]"
-    use_modules_build: "ClassVar[bool]"
-    dylib: "ClassVar[bool]"
-    install_toolchain_only: "ClassVar[bool]"
-    build_minimal_toolchain: "ClassVar[bool]"
+    _default_architecture: CrossCompileTarget = CompilationTargets.NATIVE_NON_PURECAP
 
     @staticmethod
     def custom_target_name(base_target: str, xtarget: CrossCompileTarget) -> str:
@@ -672,7 +660,6 @@ class BuildCheriLLVM(BuildLLVMMonoRepoBase):
             CompilationTargets.NATIVE_NON_PURECAP,
         ),
     )
-    build_all_targets: "ClassVar[bool]"
 
     build_all_targets = BoolConfigOption(
         "build-all-targets",

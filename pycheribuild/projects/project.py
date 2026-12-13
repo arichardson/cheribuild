@@ -433,7 +433,7 @@ class Project(SimpleProject):
     default_build_tests: bool = True  # whether to build tests by default
     show_optional_tests_in_help: bool = True  # whether to show the --foo/build-tests in --help
     add_gdb_index = True  # whether to build with -Wl,--gdb-index if the linker supports it
-    source_dir: Path = PathConfigOption(
+    source_dir = PathConfigOption(
         "source-directory",
         metavar="DIR",
         default=ComputedDefaultValue.from_class_attr("default_source_dir"),
@@ -620,10 +620,13 @@ class Project(SimpleProject):
 
     lto_by_default: bool = False  # Don't default to LTO
     lto_compiler_flags_need_linker_flags: bool = False  # Include LTO-specific LDFLAGS in CFLAGS
-    prefer_full_lto_over_thin_lto: bool = False  # If LTO is enabled, use LLVM's ThinLTO by default
+    prefer_full_lto_over_thin_lto: "Union[bool, BoolConfigOption]" = (
+        False  # If LTO is enabled, use LLVM's ThinLTO by default
+    )
     lto_set_ld: bool = True
     default_build_type: BuildType = BuildType.DEFAULT
     default_auto_var_init: AutoVarInit = AutoVarInit.NONE
+    _build_dir: "Optional[ReuseOtherProjectBuildDir]" = None
 
     # --<target>-<suffix>/build-directory is not inherited from the unsuffixed target (unless there is only one
     # supported target).

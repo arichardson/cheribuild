@@ -798,6 +798,7 @@ class AbstractLaunchFreeBSD(LaunchQEMUBase, LaunchFreeBSDInterface):
             self.kernel_config = self.kernel_project.default_kernel_config(ConfigPlatform.QEMU, **config_filters)
 
         if self.qemu_options.can_boot_kernel_directly and self.current_kernel is None:
+            assert self.kernel_config is not None
             self.current_kernel = self.kernel_project.get_kernel_install_path(self.kernel_config)
             kern_module_path_arg = self.kernel_project.get_kern_module_path_arg(self.kernel_config)
             if kern_module_path_arg:

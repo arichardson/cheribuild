@@ -174,7 +174,9 @@ class AbstractProject(FileSystemUtils, metaclass=ABCMeta):
     _needs_sysroot: "ClassVar[Optional[bool]]" = None
     is_rootfs_target: typing.ClassVar[bool] = False  # Whether this project installation directory is a rootfs dir
 
-    auto_var_init: AutoVarInit  # Needed for essential_compiler_flags
+    # Real value is only set for Project subclasses, since SimpleProject subclasses should not
+    # include C/C++ compilation (there is no source+build dir)
+    auto_var_init = AutoVarInit.NONE  # Needed for essential_compiler_flags
     config: CheriConfig  # pyrefly: ignore[bad-override]
     crosscompile_target: "CrossCompileTarget"
     target_info: "TargetInfo"

@@ -38,7 +38,7 @@ from collections import OrderedDict
 from enum import Enum
 from functools import cached_property
 from pathlib import Path
-from typing import ClassVar, Optional
+from typing import Optional, Union
 
 from .llvm import BuildLLVMMonoRepoBase
 from ..project import (
@@ -565,7 +565,7 @@ def _is_full_userspace_target(cls: "type[BuildFreeBSDBase]", _: CrossCompileTarg
 
 class BuildFreeBSDBase(Project):
     do_not_add_to_targets: bool = True  # base class only
-    repository: GitRepository = GitRepository("https://github.com/freebsd/freebsd-src.git", default_branch="main")
+    repository = GitRepository("https://github.com/freebsd/freebsd-src.git", default_branch="main")
     make_kind: MakeCommandKind = MakeCommandKind.BsdMake
     skip_world: bool = False
     is_large_source_repository: bool = True
@@ -574,7 +574,7 @@ class BuildFreeBSDBase(Project):
     has_optional_tests: bool = True
     default_build_tests: bool = True
     default_build_type: BuildType = BuildType.RELWITHDEBINFO
-    build_toolchain: CompilerType  # Set in subclass
+    build_toolchain: "Union[CompilerType, EnumConfigOption[CompilerType]]" = CompilerType.DEFAULT_COMPILER
     universe_target: bool = False
     kernel_only_target: bool = False
 
@@ -745,7 +745,7 @@ class BuildFreeBSDBase(Project):
 
 class BuildFreeBSD(BuildFreeBSDBase):
     target: str = "freebsd"
-    repository: GitRepository = GitRepository("https://github.com/freebsd/freebsd.git")
+    repository = GitRepository("https://github.com/freebsd/freebsd.git")
     _needs_sysroot = False  # We are building the full OS so we don't need a sysroot
     is_rootfs_target: typing.ClassVar[bool] = True  # All derived classes are also rootfs targets
     # We still allow building FreeBSD for MIPS64. While the main branch no longer has support, this allows building
@@ -2312,7 +2312,6 @@ class BuildCheriBsdSysrootArchive(SimpleProject):
     target: str = "cheribsd-sysroot"
     is_sdk_target: bool = True
     rootfs_source_class: "type[BuildCHERIBSD]" = BuildCHERIBSD
-    install_dir_override: "ClassVar[Optional[Path]]"
     _supported_architectures = rootfs_source_class.supported_architectures()
     dependencies = (rootfs_source_class.target,)
 

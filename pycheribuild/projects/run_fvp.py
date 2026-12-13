@@ -93,11 +93,13 @@ class InstallMorelloFVP(SimpleProject):
 
     def process(self):
         downloaded_new_file = False
-        if self.installer_path is None:
+        installer_path = self.installer_path
+        if installer_path is None:
+            installer_path = self.install_dir.parent / self.installer_filename
             # noinspection PyAttributeOutsideInit
-            self.installer_path = self.install_dir.parent / self.installer_filename
+            self.installer_path = installer_path
             downloaded_new_file = self.download_file(
-                self.installer_path, url=self.base_url + self.installer_filename, sha256=self.installer_sha256
+                installer_path, url=self.base_url + self.installer_filename, sha256=self.installer_sha256
             )
 
         # Return early if we didn't download a new file or are running without --clean
@@ -112,18 +114,18 @@ class InstallMorelloFVP(SimpleProject):
                 self.info("Newer FVP version", version_str, "is installed. Run with --clean to reinstall.")
                 return
             else:
-                self.info("Found old FVP version ", version_str, ". Will install ", self.installer_path, sep="")
+                self.info("Found old FVP version ", version_str, ". Will install ", installer_path, sep="")
 
-        if not self.installer_path.is_file():
-            self.fatal("Specified path to installer does not exist:", self.installer_path)
+        if not installer_path.is_file():
+            self.fatal("Specified path to installer does not exist:", installer_path)
 
         with tempfile.TemporaryDirectory() as td:
             # If the installer is a tgz archive, extract it to the temporary directory first
-            if self.installer_path.suffix == ".tgz":
-                self.run_cmd("tar", "xf", self.installer_path, "-C", td)
+            if installer_path.suffix == ".tgz":
+                self.run_cmd("tar", "xf", installer_path, "-C", td)
                 installer_sh = (list(Path(td).glob("*.sh")) or [Path(td, "FVP_Morello.sh")])[0]
             else:
-                installer_sh = self.installer_path
+                installer_sh = installer_path
             if installer_sh.suffix != ".sh":
                 self.warning("Incorrect path to installer? Expected installer to be a .sh file:", installer_sh)
 
@@ -510,7 +512,7 @@ def _default_fvp_ssh_port():
 
 class LaunchFVPBase(SimpleProject):
     do_not_add_to_targets = True
-    _source_class: typing.ClassVar[BuildDiskImageBase]
+    _source_class: typing.ClassVar[type[BuildDiskImageBase]]
     required_fvp_version = (0, 11, 19)
 
     def dependencies(self, _: CheriConfig) -> "tuple[str, ...]":
@@ -548,7 +550,7 @@ class LaunchFVPBase(SimpleProject):
         "remote-disk-image-path",
         help="When set rsync will be used to update the image from the remote server prior to running it.",
     )
-    extra_tcp_forwarding: list[str] = ListConfigOption(
+    extra_tcp_forwarding = ListConfigOption(
         "extra-tcp-forwarding",
         help="Additional TCP bridge ports beyond ssh/22; list of [hostip:]port=[guestip:]port",
     )

@@ -129,7 +129,7 @@ class PerProjectConfigOption(typing.Generic[T]):
         help: str,
         default: "typing.Any",
         *,
-        kind: "Union[type[T], Callable[[str], T]]",
+        kind: "Union[type, Callable[[str], typing.Any]]",
         disabled_default: "typing.Any" = _NO_DISABLED_DEFAULT,
         **kwargs,
     ) -> None:
@@ -181,7 +181,15 @@ class PerProjectConfigOption(typing.Generic[T]):
             loader._descriptor_handles.pop((self, owner, xtarget), None)
         return handle
 
-    def __get__(self, instance: "Optional[SimpleProjectBase]", owner: "type[SimpleProjectBase]") -> T:
+    @typing.overload
+    def __get__(self, instance: None, owner: "type[SimpleProjectBase]") -> "typing.Self": ...
+
+    @typing.overload
+    def __get__(self, instance: SimpleProjectBase, owner: "type[SimpleProjectBase]") -> T: ...
+
+    def __get__(
+        self, instance: "Optional[SimpleProjectBase]", owner: "type[SimpleProjectBase]"
+    ) -> "Union[T, typing.Self]":
         if instance is None:
             return typing.cast(T, self)
         xtarget = instance.crosscompile_target
@@ -202,251 +210,171 @@ class PerProjectConfigOption(typing.Generic[T]):
             return typing.cast(T, val)
         raise ValueError(f"Option {self._name} on {owner} was not registered!")
 
+    if typing.TYPE_CHECKING:
+        # Type checkers require __set__ on descriptors to allow `self.foo = value` assignments.
+        def __set__(self, instance: typing.Any, value: T) -> None: ...
 
-if typing.TYPE_CHECKING:
-    # noinspection PyPep8Naming
-    def BoolConfigOption(  # noqa: N802
-        name: str,
-        help: str,
-        default: "typing.Union[bool, ComputedDefaultValue[bool]]" = False,
-        **kwargs,
-    ) -> bool:
-        return typing.cast(bool, default)
 
-    # noinspection PyPep8Naming
-    def OptionalBoolConfigOption(  # noqa: N802
+class BoolConfigOption(PerProjectConfigOption[bool]):
+    def __init__(
+        self, name: str, help: str, default: "typing.Union[bool, ComputedDefaultValue[bool]]" = False, **kwargs
+    ):
+        super().__init__(name, help, default, kind=bool, **kwargs)
+
+
+class OptionalBoolConfigOption(PerProjectConfigOption[Optional[bool]]):
+    def __init__(
+        self,
         name: str,
         help: str,
         default: "typing.Union[Optional[bool], ComputedDefaultValue[Optional[bool]]]" = None,
         **kwargs,
-    ) -> "Optional[bool]":
-        return typing.cast(Optional[bool], default)
+    ):
+        super().__init__(name, help, default, kind=bool, **kwargs)
 
-    # noinspection PyPep8Naming
-    def EnumConfigOption(  # noqa: N802
+
+class EnumConfigOption(PerProjectConfigOption[EnumTy], typing.Generic[EnumTy]):
+    def __init__(
+        self,
         name: str,
         help: str,
         default: "typing.Union[EnumTy, ComputedDefaultValue[EnumTy]]",
         *,
         kind: "type[EnumTy]",
         **kwargs,
-    ) -> EnumTy:
-        return typing.cast(EnumTy, default)
+    ):
+        super().__init__(name, help, default, kind=kind, **kwargs)
 
-    # noinspection PyPep8Naming
-    def OptionalEnumConfigOption(  # noqa: N802
+
+class OptionalEnumConfigOption(PerProjectConfigOption[Optional[EnumTy]], typing.Generic[EnumTy]):
+    def __init__(
+        self,
         name: str,
         help: str,
         default: "typing.Union[Optional[EnumTy], ComputedDefaultValue[Optional[EnumTy]]]" = None,
         *,
         kind: "type[EnumTy]",
         **kwargs,
-    ) -> "Optional[EnumTy]":
-        return typing.cast(Optional[EnumTy], default)
+    ):
+        super().__init__(name, help, default, kind=kind, **kwargs)
 
-    # noinspection PyPep8Naming
-    def IntConfigOption(  # noqa: N802
-        name: str,
-        help: str,
-        default: "typing.Union[int, ComputedDefaultValue[int]]",
-        **kwargs,
-    ) -> int:
-        return typing.cast(int, default)
 
-    # noinspection PyPep8Naming
-    def OptionalIntConfigOption(  # noqa: N802
+class IntConfigOption(PerProjectConfigOption[int]):
+    def __init__(self, name: str, help: str, default: "typing.Union[int, ComputedDefaultValue[int]]", **kwargs):
+        super().__init__(name, help, default, kind=int, **kwargs)
+
+
+class OptionalIntConfigOption(PerProjectConfigOption[Optional[int]]):
+    def __init__(
+        self,
         name: str,
         help: str,
         default: "typing.Union[Optional[int], ComputedDefaultValue[Optional[int]]]" = None,
         **kwargs,
-    ) -> "Optional[int]":
-        return typing.cast(Optional[int], default)
+    ):
+        super().__init__(name, help, default, kind=int, **kwargs)
 
-    # noinspection PyPep8Naming
-    def FloatConfigOption(  # noqa: N802
-        name: str,
-        help: str,
-        default: "typing.Union[float, ComputedDefaultValue[float]]",
-        **kwargs,
-    ) -> float:
-        return typing.cast(float, default)
 
-    # noinspection PyPep8Naming
-    def OptionalFloatConfigOption(  # noqa: N802
+class FloatConfigOption(PerProjectConfigOption[float]):
+    def __init__(self, name: str, help: str, default: "typing.Union[float, ComputedDefaultValue[float]]", **kwargs):
+        super().__init__(name, help, default, kind=float, **kwargs)
+
+
+class OptionalFloatConfigOption(PerProjectConfigOption[Optional[float]]):
+    def __init__(
+        self,
         name: str,
         help: str,
         default: "typing.Union[Optional[float], ComputedDefaultValue[Optional[float]]]" = None,
         **kwargs,
-    ) -> "Optional[float]":
-        return typing.cast(Optional[float], default)
+    ):
+        super().__init__(name, help, default, kind=float, **kwargs)
 
-    # noinspection PyPep8Naming
-    def PathConfigOption(  # noqa: N802
+
+class PathConfigOption(PerProjectConfigOption[Path]):
+    def __init__(
+        self,
         name: str,
         help: str,
         default: "typing.Union[Path, ComputedDefaultValue[Path]]",
         **kwargs,
-    ) -> "Path":
-        return typing.cast(Path, default)
+    ):
+        super().__init__(name, help, default, kind=Path, **kwargs)
 
-    # noinspection PyPep8Naming
-    def OptionalPathConfigOption(  # noqa: N802
+
+class OptionalPathConfigOption(PerProjectConfigOption[Optional[Path]]):
+    def __init__(
+        self,
         name: str,
         help: str,
         default: "typing.Union[Optional[Path], ComputedDefaultValue[Optional[Path]]]" = None,
         **kwargs,
-    ) -> "Optional[Path]":
-        return typing.cast(Optional[Path], default)
+    ):
+        super().__init__(name, help, default, kind=Path, **kwargs)
 
-    # noinspection PyPep8Naming
-    def StringConfigOption(  # noqa: N802
+
+class StringConfigOption(PerProjectConfigOption[str]):
+    def __init__(
+        self,
         name: str,
         help: str,
         default: "typing.Union[str, ComputedDefaultValue[str]]",
         **kwargs,
-    ) -> str:
-        return typing.cast(str, default)
+    ):
+        super().__init__(name, help, default, kind=str, **kwargs)
 
-    # noinspection PyPep8Naming
-    def OptionalStringConfigOption(  # noqa: N802
+
+class OptionalStringConfigOption(PerProjectConfigOption[Optional[str]]):
+    def __init__(
+        self,
         name: str,
         help: str,
         default: "typing.Union[str, ComputedDefaultValue[Optional[str]], None]" = None,
         **kwargs,
-    ) -> Optional[str]:
-        return typing.cast(Optional[str], default)
+    ):
+        super().__init__(name, help, default, kind=str, **kwargs)
 
-    # noinspection PyPep8Naming
-    def ListConfigOption(  # noqa: N802
+
+class ListConfigOption(PerProjectConfigOption[list[T]], typing.Generic[T]):
+    @typing.overload
+    def __init__(
+        self: "ListConfigOption[str]",
+        name: str,
+        help: str,
+        default: "typing.Union[Optional[list[str]], ComputedDefaultValue[list[str]]]" = None,
+        *,
+        element_type: "type[str]" = str,
+        **kwargs,
+    ) -> None: ...
+
+    @typing.overload
+    def __init__(
+        self,
         name: str,
         help: str,
         default: "typing.Union[Optional[list[T]], ComputedDefaultValue[list[T]]]" = None,
         *,
-        element_type: "Union[type[T], Callable[[str], T]]" = str,  # type: ignore[assignment]
+        element_type: "Union[type[T], Callable[[str], T]]",
         **kwargs,
-    ) -> "list[T]":
-        return typing.cast(list[T], default)
-else:
+    ) -> None: ...
 
-    class BoolConfigOption(PerProjectConfigOption[bool]):
-        def __init__(
-            self, name: str, help: str, default: "typing.Union[bool, ComputedDefaultValue[bool]]" = False, **kwargs
-        ):
-            super().__init__(name, help, default, kind=bool, **kwargs)
-
-    class OptionalBoolConfigOption(PerProjectConfigOption[Optional[bool]]):
-        def __init__(
-            self,
-            name: str,
-            help: str,
-            default: "typing.Union[Optional[bool], ComputedDefaultValue[Optional[bool]]]" = None,
+    def __init__(
+        self,
+        name: str,
+        help: str,
+        default: "typing.Union[Optional[list[T]], ComputedDefaultValue[list[T]]]" = None,
+        *,
+        element_type=str,
+        **kwargs,
+    ) -> None:
+        super().__init__(
+            name,
+            help,
+            [] if default is None else default,
+            kind=element_type,
+            is_list=True,
             **kwargs,
-        ):
-            super().__init__(name, help, default, kind=bool, **kwargs)
-
-    class EnumConfigOption(PerProjectConfigOption[EnumTy], typing.Generic[EnumTy]):
-        def __init__(
-            self,
-            name: str,
-            help: str,
-            default: "typing.Union[EnumTy, ComputedDefaultValue[EnumTy]]",
-            *,
-            kind: "type[EnumTy]",
-            **kwargs,
-        ):
-            super().__init__(name, help, default, kind=kind, **kwargs)
-
-    class OptionalEnumConfigOption(PerProjectConfigOption[Optional[EnumTy]], typing.Generic[EnumTy]):
-        def __init__(
-            self,
-            name: str,
-            help: str,
-            default: "typing.Union[Optional[EnumTy], ComputedDefaultValue[Optional[EnumTy]]]" = None,
-            *,
-            kind: "type[EnumTy]",
-            **kwargs,
-        ):
-            super().__init__(name, help, default, kind=kind, **kwargs)
-
-    class IntConfigOption(PerProjectConfigOption[int]):
-        def __init__(self, name: str, help: str, default: "typing.Union[int, ComputedDefaultValue[int]]", **kwargs):
-            super().__init__(name, help, default, kind=int, **kwargs)
-
-    class OptionalIntConfigOption(PerProjectConfigOption[Optional[int]]):
-        def __init__(
-            self,
-            name: str,
-            help: str,
-            default: "typing.Union[Optional[int], ComputedDefaultValue[Optional[int]]]" = None,
-            **kwargs,
-        ):
-            super().__init__(name, help, default, kind=int, **kwargs)
-
-    class FloatConfigOption(PerProjectConfigOption[float]):
-        def __init__(self, name: str, help: str, default: "typing.Union[float, ComputedDefaultValue[float]]", **kwargs):
-            super().__init__(name, help, default, kind=float, **kwargs)
-
-    class OptionalFloatConfigOption(PerProjectConfigOption[Optional[float]]):
-        def __init__(
-            self,
-            name: str,
-            help: str,
-            default: "typing.Union[Optional[float], ComputedDefaultValue[Optional[float]]]" = None,
-            **kwargs,
-        ):
-            super().__init__(name, help, default, kind=float, **kwargs)
-
-    class PathConfigOption(PerProjectConfigOption[Path]):
-        def __init__(
-            self,
-            name: str,
-            help: str,
-            default: "typing.Union[Path, ComputedDefaultValue[Path]]" = None,
-            **kwargs,
-        ):
-            super().__init__(name, help, default, kind=Path, **kwargs)
-
-    class OptionalPathConfigOption(PerProjectConfigOption[Optional[Path]]):
-        def __init__(
-            self,
-            name: str,
-            help: str,
-            default: "typing.Union[Optional[Path], ComputedDefaultValue[Optional[Path]]]" = None,
-            **kwargs,
-        ):
-            super().__init__(name, help, default, kind=Path, **kwargs)
-
-    class StringConfigOption(PerProjectConfigOption[str]):
-        def __init__(
-            self,
-            name: str,
-            help: str,
-            default: "typing.Union[str, ComputedDefaultValue[str]]",
-            **kwargs,
-        ):
-            super().__init__(name, help, default, kind=str, **kwargs)
-
-    class OptionalStringConfigOption(PerProjectConfigOption[Optional[str]]):
-        def __init__(
-            self,
-            name: str,
-            help: str,
-            default: "typing.Union[str, ComputedDefaultValue[Optional[str]], None]" = None,
-            **kwargs,
-        ):
-            super().__init__(name, help, default, kind=str, **kwargs)
-
-    class ListConfigOption(PerProjectConfigOption[list[T]], typing.Generic[T]):
-        def __init__(
-            self,
-            name: str,
-            help: str,
-            default: "typing.Union[Optional[list[T]], ComputedDefaultValue[list[T]]]" = None,
-            *,
-            element_type: "Union[type[T], Callable[[str], T]]" = str,
-            **kwargs,
-        ):
-            super().__init__(name, help, [] if default is None else default, kind=element_type, is_list=True, **kwargs)
+        )
 
 
 # ANSI escape sequence \e[2k clears the whole line, \r resets to beginning of line
@@ -477,17 +405,14 @@ class SimpleProjectBase(AbstractProject, ABC):
     # Set to true to omit the extra -<os> suffix in target names (otherwise we would end up with targets such as
     # freebsd-freebsd-amd64, etc.)
     include_os_in_target_suffix: bool = True
-    source_dir: Optional[Path] = None
+    source_dir = None
     install_dir: Optional[Path] = None
     build_dir_suffix: str = ""  # add a suffix to the build dir (e.g. for freebsd-with-bootstrap-clang)
-    use_asan: bool = False
-    use_msan: bool = False
+    use_asan = False
+    use_msan = False
     add_build_dir_suffix_for_native: bool = False  # Whether to add -native to the native build dir
     build_in_source_dir: bool = False  # For projects that can't build in the source dir
     build_via_symlink_farm: bool = False  # Create source symlink farm to work around lack of out-of-tree build support
-    # For target_info.py. Real value is only set for Project subclasses, since SimpleProject subclasses should not
-    # include C/C++ compilation (there is no source+build dir)
-    auto_var_init: AutoVarInit = AutoVarInit.NONE
     # Whether to hide the options from the default --help output (only add to --help-hidden)
     hide_options_from_help: bool = False
     # Default to NATIVE only
@@ -501,8 +426,6 @@ class SimpleProjectBase(AbstractProject, ABC):
     __checked_pkg_config: "dict[str, InstallInstructions]" = {}
 
     custom_target_name: "Optional[typing.Callable[[str, CrossCompileTarget], str]]" = None
-    _build_dir: Optional[Path] = None
-    _initial_build_dir: Optional[Path] = None
 
     @typing.final
     @classmethod
@@ -1005,8 +928,8 @@ class SimpleProjectBase(AbstractProject, ABC):
         cls,
         name: str,
         *,
-        kind: "Union[type[T], Callable[[str], T]]" = str,
-        default: "Union[ComputedDefaultValue[T], Callable[[CheriConfig, SimpleProject], T], T]",
+        kind: "Union[type[T], Callable[[str], T]]",
+        default: "Union[ComputedDefaultValue[T], Callable[[typing.Any], ComputedDefaultValue[T]], T]",
         xtarget: CrossCompileTarget,
         show_help=False,
         altname: "Optional[str]" = None,

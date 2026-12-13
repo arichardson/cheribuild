@@ -165,9 +165,6 @@ class BuildQtWithConfigureScript(CrossCompileProject):
     # Should not be needed, but it seems like some of the tests are broken otherwise
     make_kind = MakeCommandKind.GnuMake
     default_build_type = BuildType.MINSIZERELWITHDEBINFO  # Default to -Os with debug info:
-    use_x11: bool
-    use_opengl: bool
-    minimal: bool
 
     def check_system_dependencies(self) -> None:
         super().check_system_dependencies()
@@ -444,11 +441,11 @@ class BuildQtBaseDev(CrossCompileCMakeProject):
     default_build_type = BuildType.RELWITHDEBINFO
     needs_native_build_for_crosscompile = True
     build_tests = BoolConfigOption("build-tests", default=True, show_help=True, help="build the Qt unit tests")
-    build_examples: bool = BoolConfigOption("build-examples", show_help=True, help="build the Qt examples")
-    assertions: bool = BoolConfigOption("assertions", default=True, show_help=True, help="Include assertions")
-    gui: bool = BoolConfigOption("gui", show_help=True, default=True, help="Include QtGui")
-    use_opengl: bool = BoolConfigOption("opengl", show_help=True, default=False, help="Include QtOpenGl")
-    minimal: bool = BoolConfigOption(
+    build_examples = BoolConfigOption("build-examples", show_help=True, help="build the Qt examples")
+    assertions = BoolConfigOption("assertions", default=True, show_help=True, help="Include assertions")
+    gui = BoolConfigOption("gui", show_help=True, default=True, help="Include QtGui")
+    use_opengl = BoolConfigOption("opengl", show_help=True, default=False, help="Include QtOpenGl")
+    minimal = BoolConfigOption(
         "minimal",
         show_help=True,
         default=True,
